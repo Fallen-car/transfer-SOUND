@@ -66,6 +66,7 @@ void main() {
         },
       );
       var progressUpdates = 0;
+      TransferProgress? lastProgress;
 
       final result = await sender.send(
         payload,
@@ -74,7 +75,10 @@ void main() {
         name: 'large.bin',
         sessionId: 0x10203040,
         responseTimeout: const Duration(milliseconds: 5),
-        onProgress: (_) => progressUpdates++,
+        onProgress: (progress) {
+          progressUpdates++;
+          lastProgress = progress;
+        },
       );
 
       expect(result.status, TransferStatus.completed);
@@ -87,6 +91,8 @@ void main() {
       expect(receiver.receipt!.metadata.name, 'large.bin');
       expect(receiver.receipt!.payload, payload);
       expect(progressUpdates, 100);
+      expect(lastProgress!.failedPackets, greaterThanOrEqualTo(2));
+      expect(lastProgress!.resentPackets, greaterThanOrEqualTo(2));
       expect(link.modeChanges, contains(TransferMode.safe));
     },
   );

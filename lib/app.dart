@@ -90,7 +90,7 @@ class _SoundModemShellState extends State<SoundModemShell> {
     final expanded = MediaQuery.sizeOf(context).width >= 760;
     final pages = <Widget>[
       HomeScreen(
-        onSend: () => _openFlow(const SendScreen()),
+        onSend: () => _openFlow(SendScreen(audio: widget.audio)),
         onReceive: () => _openFlow(ReceiveScreen(audio: widget.audio)),
         onChat: () => _openFlow(const ChatScreen()),
       ),

@@ -3,9 +3,9 @@
 - **No hardware verification:** microphone capture, speaker playback, runtime
   permission prompts, device switching, calibration accuracy, acoustic
   throughput, and real transfer integrity have not been tested on physical
-  devices. The isolated streaming decoder and audio `TransferLink` pass a
-  software duplex-loopback test, but are not connected to Send or Receive, and
-  software playback does not simulate real microphone/speaker timing.
+  devices. Send and Receive are connected to the isolated streaming decoder
+  and audio `TransferLink`; software duplex-loopback tests do not simulate real
+  microphone/speaker timing or prove acoustic transfer integrity.
 - **Noisy stream-decoder coverage is limited:** two consecutive packets pass
   short continuous-channel tests at 15, 18, and 24 dB SNR with echo, leading
   silence, and clock drift up to +/-2,500 ppm. A prior test that applied
@@ -19,9 +19,9 @@
   the SRS 50 MB package-size target. ABI-specific release APKs are 15.3–20.2 MB.
   Installed size is not measured; confirm it on-device before making an
   installed-size claim.
-- **History awaits live transfer integration:** a metadata-only local JSONL
-  store and History screen are implemented, but no production transfer flow can
-  create an entry until checksum-verified results are connected to the store.
-- **Later milestone work remains:** received-file saving, an end-to-end live
-  transfer dashboard, chat transport, background audio, notifications, and
-  full interruption handling are not implemented yet.
+- **Dashboard metrics are incomplete:** live byte/packet progress, speed,
+  elapsed/remaining time, mode, retries, and decoder rejects are available, but
+  SNR, BER, corrected-symbol counts, CRC detail, timeouts, and receive-side
+  throughput timing are not yet instrumented.
+- **Later milestone work remains:** chat transport, background audio,
+  notifications, and full interruption handling are not implemented yet.

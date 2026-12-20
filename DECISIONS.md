@@ -207,3 +207,26 @@ in favor of offline operation, transfer integrity, and small dependencies.
   per chunk. The first can block UI/audio handling; the second adds avoidable
   startup and data-copy overhead. Real-device latency and backlog behavior
   still require hardware measurement.
+
+## D-018: Gate received content and history on final checksum verification
+
+- **Decision:** Connect Receive to the isolated `AudioTransferLink`; display
+  received text and offer file saving only after the receiver produces a
+  checksum-verified receipt. Record only transfer metadata in local history.
+- **Why:** The SRS defines success by the final checksum and prohibits data from
+  leaving the device. Showing or saving partial content risks presenting
+  corrupted data as complete; storing payloads in history is unnecessary.
+- **Alternatives:** Display chunks as they arrive or record content in history.
+  Both weaken the integrity and local-data guarantees.
+
+## D-019: Use the native save dialog for received files
+
+- **Decision:** Save verified files through `file_picker`'s native save dialog,
+  pass the verified bytes directly, and reduce the remote name to a basename
+  before using it as a suggested filename.
+- **Why:** The dialog lets users choose the destination on Android and desktop
+  without writing remote-controlled paths directly. Sanitizing the suggestion
+  avoids path-like names being treated as local paths.
+- **Alternatives:** Automatically write to a fixed directory or trust the full
+  remote name as a path. Automatic writes hide the destination; trusting the
+  name risks an unsafe save target.

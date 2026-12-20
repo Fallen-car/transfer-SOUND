@@ -1,8 +1,9 @@
 # Sound Modem Protocol (Current Version)
 
 This document describes protocol version 1 as implemented in the pure-Dart core.
-Frames are currently exchanged through a deterministic in-memory link for M3
-testing; this does not demonstrate transmission through a speaker or microphone.
+Frames are exchanged by the protocol tests and by the audio `TransferLink` used
+in Send and Receive. Automated audio-link results use software loopback; they do
+not demonstrate transmission through physical speakers and microphones.
 
 ## Frame envelope
 
@@ -26,8 +27,10 @@ around frame bytes; it is not part of this in-memory M3 link.
 ## Audio packet envelope (implementation prototype)
 
 The pure-Dart `AudioPacketCodec` wraps one protocol frame in two audible MFSK
-bursts. It is tested against generated noisy samples, but is not yet connected
-to the microphone stream or `TransferLink`.
+bursts. A persistent isolate incrementally decodes microphone samples, and the
+Send/Receive UI connects the codec to `AudioTransferLink`. Packet generation,
+noisy samples, and duplex loopback are automated; real acoustic performance
+remains unverified.
 
 The first burst always uses Safe MFSK and carries an 8-byte control header:
 

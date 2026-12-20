@@ -9,10 +9,11 @@ GPT service or send data to a network.
 
 The Flutter foundation, audible-band MFSK/protocol core, reliable-transfer
 state machine, deterministic simulation, and cross-platform audio I/O adapter
-are implemented and tested. Settings can test/calibrate audio and Receive can
-show live microphone levels, but the demodulator is not connected, so the app
-does not yet transfer data. Send can prepare text and select files up to the
-100 KiB limit, but does not transmit them. See [STATUS.md](./STATUS.md)
+are implemented and tested. Send and Receive now use the isolated audio
+transfer link; checksum-verified text can be displayed, files can be saved,
+and completed transfers are recorded as metadata-only local history. This
+software path passes loopback tests, but no physical speaker/microphone
+transfer has been validated. See [STATUS.md](./STATUS.md)
 for milestone progress and verified results, [PROTOCOL.md](./docs/PROTOCOL.md)
 for the current wire format, and
 [SIMULATED_CHANNEL_REPORT.md](./docs/SIMULATED_CHANNEL_REPORT.md) for simulation
@@ -21,9 +22,9 @@ checks are tracked in [MANUAL_TESTS.md](./docs/MANUAL_TESTS.md) and
 [KNOWN_ISSUES.md](./KNOWN_ISSUES.md).
 
 History is stored locally as transfer metadata only, and completed entries
-require final checksum verification. The screen and store are ready, but
-entries are not yet produced by normal app flows because live transfer
-integration is still in progress.
+require final checksum verification. Message contents and file bytes are not
+stored in history. The app remains offline and does not send content to GPT or
+any network service.
 
 ## Requirements
 

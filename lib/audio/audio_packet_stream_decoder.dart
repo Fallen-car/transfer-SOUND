@@ -44,15 +44,20 @@ class AudioPacketStreamDecoder {
   String? get lastError => _lastError;
 
   List<SoundFrame> addSamples(Float32List samples) {
+    final packets = addPackets(samples);
+    return List<SoundFrame>.unmodifiable(packets.map((packet) => packet.frame));
+  }
+
+  List<AudioPacketDecodeResult> addPackets(Float32List samples) {
     if (samples.isEmpty) return const [];
     _samples.addAll(samples);
-    final decoded = <SoundFrame>[];
+    final decoded = <AudioPacketDecodeResult>[];
 
     while (true) {
       final pendingDecoded = _pendingDecoded;
       if (pendingDecoded != null) {
         if (_samples.length < pendingDecoded.samplesConsumed) break;
-        decoded.add(pendingDecoded.frame);
+        decoded.add(pendingDecoded);
         _discard(pendingDecoded.samplesConsumed);
         _pendingDecoded = null;
         continue;
@@ -80,7 +85,7 @@ class AudioPacketStreamDecoder {
           _pendingHeader = null;
           break;
         }
-        decoded.add(result.frame);
+        decoded.add(result);
         _discard(result.samplesConsumed);
         _pendingHeader = null;
       } on FormatException catch (error) {
@@ -89,7 +94,7 @@ class AudioPacketStreamDecoder {
         _pendingHeader = null;
       }
     }
-    return List<SoundFrame>.unmodifiable(decoded);
+    return List<AudioPacketDecodeResult>.unmodifiable(decoded);
   }
 
   void reset() {

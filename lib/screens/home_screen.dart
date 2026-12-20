@@ -162,7 +162,7 @@ class _ReadinessPanel extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'AUDIO LINK NOT CONNECTED',
+                  'AUDIO LINK AVAILABLE',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     fontFamily: 'monospace',
                     fontWeight: FontWeight.w700,
@@ -171,7 +171,7 @@ class _ReadinessPanel extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Setup is available; live transfers are still in development.',
+                  'Live transfer is connected; real-device performance is unverified.',
                   style: Theme.of(
                     context,
                   ).textTheme.bodySmall?.copyWith(color: colors.secondary),

@@ -145,6 +145,7 @@ class AudioPacketCodec {
     );
     return AudioPacketDecodeResult(
       frame: SoundFrame.decode(frameBytes),
+      mode: header.mode,
       samplesConsumed: encodedFrame.samplesConsumed + guardSamples,
     );
   }
@@ -217,9 +218,11 @@ class AudioPacketHeader {
 class AudioPacketDecodeResult {
   const AudioPacketDecodeResult({
     required this.frame,
+    required this.mode,
     required this.samplesConsumed,
   });
 
   final SoundFrame frame;
+  final MfsKMode mode;
   final int samplesConsumed;
 }

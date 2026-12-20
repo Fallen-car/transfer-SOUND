@@ -209,6 +209,8 @@ class TransferProgress {
     required this.bytesTransferred,
     required this.totalBytes,
     required this.mode,
+    required this.failedPackets,
+    required this.resentPackets,
   });
 
   final int acknowledgedPackets;
@@ -216,10 +218,13 @@ class TransferProgress {
   final int bytesTransferred;
   final int totalBytes;
   final TransferMode mode;
+  final int failedPackets;
+  final int resentPackets;
 }
 
 class TransferResult {
   const TransferResult({
+    required this.metadata,
     required this.status,
     required this.mode,
     required this.packetCount,
@@ -230,6 +235,7 @@ class TransferResult {
     required this.compressed,
   });
 
+  final TransferMetadata metadata;
   final TransferStatus status;
   final TransferMode mode;
   final int packetCount;
@@ -473,6 +479,8 @@ class ReliableTransferSender {
           ),
           totalBytes: payload.length,
           mode: controller.mode,
+          failedPackets: metrics.failedPackets,
+          resentPackets: metrics.resentPackets,
         ),
       );
     }
@@ -556,6 +564,8 @@ class ReliableTransferSender {
               ),
               totalBytes: metadata.originalSize,
               mode: TransferMode.safe,
+              failedPackets: metrics.failedPackets,
+              resentPackets: metrics.resentPackets,
             ),
           );
         }
@@ -616,6 +626,7 @@ class ReliableTransferSender {
         }
         return true;
       }
+      if (isDataPacket) metrics.failedPackets++;
     }
     return false;
   }
@@ -654,6 +665,7 @@ class ReliableTransferSender {
     required int bytesTransferred,
   }) {
     return TransferResult(
+      metadata: metadata,
       status: status,
       mode: controller.mode,
       packetCount: metadata.packetCount,
@@ -711,9 +723,12 @@ class TransferReceiver {
   TransferMetadata? _metadata;
   List<int>? _transmittedPayload;
   List<bool>? _receivedPackets;
+  int _resentPackets = 0;
   TransferReceipt? receipt;
 
   ReceiverStatus get status => _status;
+  TransferMetadata? get metadata => _metadata;
+  int get resentPackets => _resentPackets;
 
   int get receivedPacketCount =>
       _receivedPackets?.where((received) => received).length ?? 0;
@@ -772,6 +787,7 @@ class TransferReceiver {
       _metadata = null;
       _transmittedPayload = null;
       _receivedPackets = null;
+      _resentPackets = 0;
       receipt = null;
       _status = ReceiverStatus.idle;
     }
@@ -899,6 +915,7 @@ class TransferReceiver {
         chunk.length,
         (index) => data[offset + index] == chunk[index] ? 1 : 0,
       ).every((same) => same == 1);
+      if (identical) _resentPackets++;
       return _reply(
         frame,
         identical
@@ -1066,6 +1083,7 @@ class TransferReceiver {
 
 class _TransferMetrics {
   int framesSent = 0;
+  int failedPackets = 0;
   int resentPackets = 0;
   int acknowledgedPackets = 0;
 }

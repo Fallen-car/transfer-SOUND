@@ -10,10 +10,11 @@ channel passed 100/100 Normal-mode packet trials at 15 dB SNR, and the frame-lev
 transfer simulator verified an exact 102,400-byte two-way transfer with retries.
 A second end-to-end simulation passed that payload through generated MFSK audio
 packets at 18 dB, including one retry and final CRC-32 verification. These are
-software simulation results only. Settings and Receive expose real audio-device
-controls and a live microphone monitor. A streaming audio transfer link now
-passes an isolated software loopback test, but it is not connected to the app
-UI and no physical acoustic transfer has been performed.
+software simulation results only. Send and Receive now use the isolated audio
+transfer link, show actual transfer progress, gate success on checksum
+verification, and save received files through the native picker. A widget test
+verified a file receipt through generated audio packets. No physical acoustic
+transfer has been performed.
 
 ## Plan and milestone tracking
 
@@ -23,7 +24,7 @@ UI and no physical acoustic transfer has been performed.
 | M2 Core modem | Pure-Dart protocol/DSP, CRC, framing, FEC, modulation, noisy-channel simulation | Complete | Formatter/analyzer, 26 tests, reproducible SNR/BER report |
 | M3 Reliable transfer | Handshake, metadata, ACK/NACK, retries, modes, cancellation, checksum verification | Complete | 35 tests; exact-byte 102,400-byte transfer and one-way loss recovery |
 | M4 Audio I/O | Capture/playback adapters, permissions, device and calibration flows | Complete (hardware validation pending) | Windows debug and Android debug/release builds; merged Android permissions; PCM/calibration tests |
-| M5 UI | Send/receive/dashboard/result/history/settings, accessible retro UI and visualizations | In progress | Audio settings, live mic monitor, text/file preparation, and local history UI/store implemented; live transfer, dashboard, and received-file saving remain |
+| M5 UI | Send/receive/dashboard/result/history/settings, accessible retro UI and visualizations | In progress | Live Send/Receive link, checksum-gated result, metadata history, and received-file saving pass software-loopback tests; full SRS dashboard metrics remain |
 | M6 Chat | Half-duplex session, queue, message states, history | Not started | State-machine and widget tests |
 | M7 Notifications/background | Platform notifications, Android foreground audio service, desktop tray | Not started | Package/platform verification and platform-specific checks |
 | M8 Hardening | Interruptions, privacy, accessibility, performance/resource checks | Not started | Automated checks plus explicit manual gaps |
@@ -52,15 +53,14 @@ UI and no physical acoustic transfer has been performed.
 - Added responsive home, send setup, receive setup, chat information, local
 history, and theme settings.
 - Implemented accessible send-mode estimates based on SRS target rates and a
-  UTF-8 byte limit. The UI explicitly labels estimates as unmeasured and blocks
-  sending until the audio transport exists.
+  UTF-8 byte limit. The UI explicitly labels estimates as unmeasured; live
+  transfer status is shown separately from those estimates.
 - Added phosphor, amber, blue, and paper themes; desktop navigation rail and
   compact-width navigation bar; reduced-motion-aware page transitions.
 - Added a metadata-only local JSONL history store and a History screen with
   loading, empty, loaded, and retryable error states. Completed entries require
-  checksum verification; message and file contents are not stored. The live
-  transfer path is not yet connected, so production flows cannot create
-  history records yet.
+  checksum verification; message and file contents are not stored. Live Send
+  and Receive flows now create entries only for checksum-verified transfers.
 - Added CI workflow and local `tool/ci.ps1` verification script.
 - Removed the Flutter template's debug/profile INTERNET permissions. The merged
   Android debug manifest contains no INTERNET permission.
@@ -80,16 +80,18 @@ history, and theme settings.
   release, and ABI-split release builds pass. Real hardware and Linux operation
   remain unverified.
 - M5 is active: Settings exposes speaker selection, volume, test tone,
-  microphone device refresh, and calibration. Receive starts/stops microphone
-  capture on explicit user action and shows a live waveform/input level; it
-  clearly states that decoding and delivery are not connected. Send accepts
-  4 KiB text or selects a file, enforcing the fixed 100 KiB limit; actual
-  transfer remains disabled. History now reads/writes local transfer metadata,
-  sorts newest first, surfaces corrupt records with a retry path, and never
-  stores payload content. It remains empty in normal app use until verified
-  transfer results are connected. Dashboard and received-file saving remain
-  unfinished. The Windows file chooser was opened and cancelled without
-  selecting a user file; the Send screen was visually checked at 1264 x 712.
+- M5 is active: Settings exposes speaker selection, volume, test tone,
+  microphone device refresh, and calibration. Receive starts/stops the
+  microphone, displays a live waveform and level, decodes protocol packets in
+  the worker isolate, reports transfer progress, displays text only after
+  checksum verification, and saves verified files through the native picker.
+  Send transmits 4 KiB text or files up to 100 KiB with progress, cancellation,
+  live speed/time/packet reporting, and checksum-gated result/history. The
+  metadata-only History store is connected to both flows. SNR, BER,
+  corrected-symbol counts, timeout details, waveform/spectrum dashboard
+  telemetry, and real-device validation remain outstanding. The Windows file
+  chooser was opened and cancelled without selecting a user file; the Send
+  screen was visually checked at 1264 x 712.
 - Added a pure-Dart audio packet envelope: Safe-mode length/mode header, CRC-16,
   RS-protected MFSK body, and explicit silent guards. It passes synthetic
   leading-silence/noise/echo/clock-drift tests. Incremental sample-stream
@@ -98,9 +100,10 @@ history, and theme settings.
 - Added an audio `TransferLink` over the platform audio interface. Two fake
   duplex audio adapters completed an exact 102,400-byte, 100-packet,
   checksum-verified transfer in software; playback and capture failures are
-  surfaced and microphone capture is released. This does not model real
-  playback/microphone timing or channel noise and is not connected to Send or
-  Receive.
+  surfaced and microphone capture is released. Send and Receive now use this
+  link; a widget test decoded a complete file transfer and exercised the save
+  callback. This does not model real playback/microphone timing or channel
+  noise.
 - The streaming decoder also recovered two consecutive frames in a continuous
   simulated channel at 15, 18, and 24 dB SNR, with echo and clock drift up to
   +/-2,500 ppm. This is short-packet simulation coverage, not a 100 KiB noisy
@@ -113,12 +116,8 @@ history, and theme settings.
 
 ### Next
 
-- Connect checksum-verified transfer results to the history store, then
-  complete the M5 dashboard and received-file saving using actual transfer
-  state only; no fabricated progress or success states.
-- Connect the tested audio `TransferLink` to Send/Receive, present real
-  transfer state in the dashboard, and persist only checksum-verified history.
-  Keep success disabled until final checksum verification passes.
+- Finish M5 by implementing or explicitly documenting the remaining dashboard
+  telemetry gaps, then review the UI at shipped sizes.
 - Continue with chat transport, notifications/background services, and
   interruption/privacy hardening in M6–M8.
 - Keep transfer success gated on final checksum verification; do not present
@@ -158,6 +157,15 @@ history, and theme settings.
 | `flutter build apk --debug` (after audio packet simulation) | Pass |
 | `flutter build windows --debug` (after local history UI/store) | Pass |
 | `flutter build apk --debug` (after local history UI/store) | Pass |
+| `flutter test` (after live Send/Receive integration) | Pass; all 70 tests, including checksum-verified file reception/save, corrupt-checksum rejection, permission denial, 100 KiB duplex audio-link transfer, and concurrent capture cleanup |
+| `flutter analyze --fatal-infos` | Pass after live Send/Receive integration; no issues |
+| `dart format --set-exit-if-changed lib test tool` | Pass after live Send/Receive integration |
+| `flutter build windows --debug` (after live Send/Receive integration) | Pass |
+| `flutter build apk --debug` (after live Send/Receive integration) | Pass |
+| Windows UI visual check | Pass at 1264 × 712; Receive empty/listening state inspected; microphone was not activated |
+| `flutter test test\\widget_test.dart --plain-name 'Receive starts and stops live microphone capture'` | Pass |
+| `flutter test test\\widget_test.dart --plain-name 'Receive displays and saves only checksum-verified files'` | Pass; generated MFSK packet loopback, file content exact, sanitized name, checksum-gated history |
+| `flutter test test\\widget_test.dart --plain-name 'Receive reports denied microphone permission without listening'` | Pass |
 | Merged Android manifest `RECORD_AUDIO` | Present |
 | Merged Android manifest `INTERNET` | None found |
 | `flutter build linux --debug` | Not supported on this Windows host; command confirms Linux hosts are required |

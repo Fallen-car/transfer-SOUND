@@ -1,8 +1,9 @@
 # Manual Device Test Checklist
 
 These checks require physical hardware. None have been completed in this
-environment. Current app builds do not yet transfer data; only audio output,
-calibration, and raw microphone monitoring can be tested.
+environment. Automated tests exercise the live Send/Receive integration using
+software audio loopback, but do not validate device latency, acoustics, or
+real-world throughput.
 
 ## Windows 10/11
 
@@ -19,7 +20,8 @@ calibration, and raw microphone monitoring can be tested.
    Listening** removes the active indicator.
 6. Attempt to leave Receive while listening. Confirm capture stops before the
    screen closes.
-7. Verify Send remains unavailable and no transfer is reported as successful.
+7. With a second supported device, run the two-device acoustic acceptance steps
+   below. Confirm success appears only after checksum verification.
 8. In **Send**, confirm the native picker accepts a 100 KiB file and rejects
    any file larger than 102,400 bytes. Confirm text is limited to 4 KiB and the
    estimate is labeled as a target-rate estimate, not measured throughput.
@@ -38,7 +40,9 @@ calibration, and raw microphone monitoring can be tested.
    sound.
 5. Repeat with wired/Bluetooth audio devices if available, then disconnect
    them while idle and while listening. Record any capture/playback errors.
-6. Verify Send does not claim delivery and no captured audio is saved.
+6. With a second supported device, run the two-device acoustic acceptance steps
+   below. Confirm received files save to a user-selected location and transfer
+   history contains metadata only.
 
 ## Linux (Ubuntu 22.04 or equivalent)
 
@@ -49,17 +53,17 @@ calibration, and raw microphone monitoring can be tested.
 3. Record the distribution, audio server, selected devices, and any startup,
    latency, or device-switching errors.
 
-## Acoustic transfer acceptance (blocked until end-to-end integration)
+## Acoustic transfer acceptance (requires two physical devices)
 
-After live modulation/demodulation is connected:
-
-1. Place two devices about one metre apart in a quiet room. Transfer 1 KiB of
+1. Place two devices about one metre apart in a quiet room. Start **Receive** on
+   one device, then send 1 KiB of
    text in Normal mode in each direction and compare exact UTF-8 bytes.
-2. Transfer a 50 KiB file across each supported platform pair. Compare the
-   received file byte-for-byte and confirm the final checksum before success is
-   shown.
-3. Repeat with conversation-level background noise, a deliberate packet loss,
-   and a user cancellation. Confirm retries and failure/cancel states are
-   accurate and no incomplete file is reported as successful.
+2. Transfer a small file and a 50 KiB file across each supported platform pair.
+   Save the received files, compare them byte-for-byte, and confirm the final
+   checksum before success is shown.
+3. Repeat with conversation-level background noise. Briefly mute the sender or
+   obstruct the receiver during transmission to test recovery; cancel a second
+   transfer from Send. Confirm retries and failure/cancel states are accurate
+   and no incomplete file is reported as successful.
 4. Record device/OS versions, mode, distance, room conditions, elapsed time,
    payload goodput, packet/error metrics, and whether the checksum matched.

@@ -1,15 +1,33 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:sound_modem/audio/audio_adapter.dart';
+import 'package:sound_modem/audio/audio_packet_codec.dart';
+import 'package:sound_modem/audio/audio_transfer_link.dart';
+import 'package:sound_modem/dsp/mfsk.dart';
+import 'package:sound_modem/protocol/frame.dart';
+import 'package:sound_modem/protocol/transfer.dart' as protocol;
+import 'package:sound_modem/storage/transfer_history.dart';
 import 'package:sound_modem/theme/app_theme.dart';
 
+typedef ReceivedFileSaver =
+    Future<String?> Function(String name, Uint8List bytes);
+
 class ReceiveScreen extends StatefulWidget {
-  const ReceiveScreen({required this.audio, super.key});
+  const ReceiveScreen({
+    required this.audio,
+    this.recordHistory,
+    this.saveFile,
+    super.key,
+  });
 
   final AudioAdapter audio;
+  final Future<void> Function(TransferHistoryEntry entry)? recordHistory;
+  final ReceivedFileSaver? saveFile;
 
   @override
   State<ReceiveScreen> createState() => _ReceiveScreenState();
@@ -18,62 +36,63 @@ class ReceiveScreen extends StatefulWidget {
 class _ReceiveScreenState extends State<ReceiveScreen> {
   static const _waveformLimit = 256;
 
-  StreamSubscription<Float32List>? _samplesSubscription;
+  StreamSubscription<AudioLinkError>? _errorSubscription;
   final List<double> _waveform = [];
+  protocol.TransferReceiver _receiver = protocol.TransferReceiver();
+  AudioTransferLink? _activeLink;
   double _inputLevelDbfs = -120;
+  DateTime _lastUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+  int? _sessionId;
   String? _errorMessage;
+  String? _historyWarning;
+  String? _saveMessage;
+  MfsKMode? _receivedMode;
   bool _listening = false;
   bool _busy = false;
   bool _backAfterStop = false;
   bool _stopInProgress = false;
+  bool _historyRecorded = false;
 
   Future<void> _startListening() async {
     setState(() {
       _busy = true;
       _errorMessage = null;
+      _historyWarning = null;
+      _saveMessage = null;
       _waveform.clear();
       _inputLevelDbfs = -120;
+      _receiver = protocol.TransferReceiver();
+      _receivedMode = null;
+      _sessionId = null;
+      _historyRecorded = false;
     });
-    var captureStarted = false;
+    final receiver = _receiver;
+    final link = AudioTransferLink(
+      audio: widget.audio,
+      onPacket: (packet) => _handlePacket(receiver, packet),
+      onSamples: _onSamples,
+    );
+    _activeLink = link;
+    _errorSubscription = link.errors.listen(
+      (error) => _onLinkError(link, error),
+    );
     try {
-      await widget.audio.startCapture();
-      captureStarted = true;
+      await link.start();
       if (!mounted) {
-        await widget.audio.stopCapture();
+        await _releaseLink(link);
         return;
       }
-      _samplesSubscription = widget.audio.inputSamples.listen(
-        _onSamples,
-        onError: (Object error, StackTrace stackTrace) {
-          if (!mounted) return;
-          setState(() {
-            _errorMessage = 'Microphone stream failed: $error';
-            _listening = false;
-            _busy = true;
-          });
-          unawaited(_stopAfterStreamError());
-        },
-        onDone: () {
-          if (!mounted || !_listening) return;
-          setState(() {
-            _listening = false;
-            _errorMessage = 'Microphone stream ended.';
-          });
-        },
-      );
       setState(() => _listening = true);
     } catch (error) {
-      var message = 'Could not start microphone: $error';
-      if (captureStarted) {
-        try {
-          await widget.audio.stopCapture();
-        } catch (stopError) {
-          message = '$message\nCould not stop microphone: $stopError';
-        }
+      var message = 'Could not start audio reception: $error';
+      try {
+        await _releaseLink(link);
+      } catch (cleanupError) {
+        message = '$message\nCould not release audio resources: $cleanupError';
       }
       if (mounted) {
         setState(() {
-          _listening = widget.audio.isCapturing;
+          _listening = false;
           _errorMessage = message;
         });
       }
@@ -97,19 +116,71 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     if (_waveform.length > _waveformLimit) {
       _waveform.removeRange(0, _waveform.length - _waveformLimit);
     }
-    setState(() => _inputLevelDbfs = dbfs);
+    _inputLevelDbfs = dbfs;
+    final now = DateTime.now();
+    if (now.difference(_lastUiUpdate) < const Duration(milliseconds: 50)) {
+      return;
+    }
+    _lastUiUpdate = now;
+    setState(() {});
   }
 
-  Future<void> _stopAfterStreamError() async {
+  SoundFrame? _handlePacket(
+    protocol.TransferReceiver receiver,
+    AudioPacketDecodeResult packet,
+  ) {
+    final frame = packet.frame;
+    var newSession = false;
+    if (frame.type == FrameType.hello && frame.payload.length == 4) {
+      final sessionId =
+          (frame.payload[0] << 24) |
+          (frame.payload[1] << 16) |
+          (frame.payload[2] << 8) |
+          frame.payload[3];
+      if (_sessionId != sessionId) {
+        _sessionId = sessionId;
+        _historyRecorded = false;
+        newSession = true;
+      }
+    }
+    final response = receiver.handleFrame(frame);
+    final receipt = receiver.receipt;
+    if (mounted) {
+      setState(() {
+        _receivedMode = packet.mode;
+        if (newSession) {
+          _errorMessage = null;
+          _historyWarning = null;
+          _saveMessage = null;
+        }
+      });
+    }
+    if (receipt != null && !_historyRecorded) {
+      _historyRecorded = true;
+      unawaited(
+        _recordReceivedHistory(receipt, packet.mode, receiver.resentPackets),
+      );
+    }
+    return response;
+  }
+
+  void _onLinkError(AudioTransferLink link, AudioLinkError error) {
+    if (!mounted) return;
+    setState(() {
+      _errorMessage = 'Audio reception failed: ${error.error}';
+      _listening = false;
+      _busy = true;
+    });
+    unawaited(_stopAfterStreamError(link));
+  }
+
+  Future<void> _stopAfterStreamError(AudioTransferLink link) async {
     try {
-      await widget.audio.stopCapture();
-      await _samplesSubscription?.cancel();
-      _samplesSubscription = null;
+      await _releaseLink(link);
     } catch (error) {
       if (mounted) {
         setState(() {
-          _listening = widget.audio.isCapturing;
-          _errorMessage = 'Microphone cleanup failed: $error';
+          _errorMessage = 'Audio cleanup failed: $error';
         });
       }
     } finally {
@@ -126,20 +197,112 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       _errorMessage = null;
     });
     try {
-      await widget.audio.stopCapture();
-      await _samplesSubscription?.cancel();
-      _samplesSubscription = null;
+      final link = _activeLink;
+      if (link != null) await _releaseLink(link);
     } catch (error) {
       if (mounted) {
         setState(() {
-          _errorMessage = 'Could not stop microphone: $error';
-          _listening = widget.audio.isCapturing;
+          _errorMessage = 'Could not stop audio reception: $error';
+          _listening = _activeLink?.isListening ?? false;
         });
       }
     } finally {
       _stopInProgress = false;
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _releaseLink(AudioTransferLink link) async {
+    try {
+      await link.dispose();
+    } finally {
+      if (identical(_activeLink, link)) _activeLink = null;
+      await _errorSubscription?.cancel();
+      _errorSubscription = null;
+    }
+  }
+
+  Future<void> _recordReceivedHistory(
+    protocol.TransferReceipt receipt,
+    MfsKMode mode,
+    int resentPackets,
+  ) async {
+    final finishedAt = DateTime.now().toUtc();
+    final entry = TransferHistoryEntry(
+      id: finishedAt.microsecondsSinceEpoch.toString(),
+      name: receipt.metadata.kind == protocol.TransferContentKind.file
+          ? receipt.metadata.name
+          : '',
+      kind: receipt.metadata.kind,
+      direction: TransferDirection.received,
+      mode: switch (mode) {
+        MfsKMode.safe => protocol.TransferMode.safe,
+        MfsKMode.normal => protocol.TransferMode.normal,
+        MfsKMode.fast => protocol.TransferMode.fast,
+      },
+      status: protocol.TransferStatus.completed,
+      checksumVerified: true,
+      byteLength: receipt.metadata.originalSize,
+      packetCount: receipt.metadata.packetCount,
+      resentPackets: resentPackets,
+      finishedAt: finishedAt,
+    );
+    try {
+      final callback = widget.recordHistory;
+      if (callback != null) {
+        await callback(entry);
+      } else {
+        await (await TransferHistoryStore.openLocal()).record(entry);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _historyWarning = 'Transfer history could not be saved: $error',
+        );
+      }
+    }
+  }
+
+  Future<void> _saveReceivedFile() async {
+    final receipt = _receiver.receipt;
+    if (_busy ||
+        receipt == null ||
+        receipt.metadata.kind != protocol.TransferContentKind.file) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _errorMessage = null;
+      _saveMessage = null;
+    });
+    try {
+      final bytes = Uint8List.fromList(receipt.payload);
+      final saver = widget.saveFile ?? _saveWithPicker;
+      final path = await saver(_safeFileName(receipt.metadata.name), bytes);
+      if (mounted && path != null) {
+        setState(() => _saveMessage = 'Saved to $path');
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = 'Could not save received file: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<String?> _saveWithPicker(String name, Uint8List bytes) =>
+      FilePicker.platform.saveFile(
+        dialogTitle: 'Save received file',
+        fileName: _safeFileName(name),
+        bytes: bytes,
+      );
+
+  String _safeFileName(String name) {
+    final basename = name.replaceAll('\\', '/').split('/').last;
+    return basename.isEmpty || basename == '.' || basename == '..'
+        ? 'received.bin'
+        : basename;
   }
 
   Future<void> _stopThenReturn() async {
@@ -152,10 +315,12 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
 
   @override
   void dispose() {
-    final subscription = _samplesSubscription;
-    _samplesSubscription = null;
+    final link = _activeLink;
+    _activeLink = null;
+    if (link != null) unawaited(link.dispose());
+    final subscription = _errorSubscription;
+    _errorSubscription = null;
     if (subscription != null) unawaited(subscription.cancel());
-    if (widget.audio.isCapturing) unawaited(widget.audio.stopCapture());
     super.dispose();
   }
 
@@ -346,9 +511,68 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                           ),
                         ),
                       ],
+                      if (_receiver.metadata case final metadata?) ...[
+                        const SizedBox(height: 16),
+                        _ReceiveTransferPanel(
+                          receiver: _receiver,
+                          mode: _receivedMode,
+                          rejectedPackets: _activeLink?.rejectedPackets ?? 0,
+                        ),
+                        if (_receiver.receipt case final receipt?) ...[
+                          const SizedBox(height: 12),
+                          if (receipt.metadata.kind ==
+                              protocol.TransferContentKind.text)
+                            SelectableText(
+                              utf8.decode(
+                                receipt.payload,
+                                allowMalformed: true,
+                              ),
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            )
+                          else
+                            Wrap(
+                              spacing: 12,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  metadata.name,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                ),
+                                FilledButton.tonalIcon(
+                                  onPressed: _busy ? null : _saveReceivedFile,
+                                  icon: const Icon(Icons.save_alt),
+                                  label: const Text('SAVE RECEIVED FILE'),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ],
+                      if (_historyWarning case final warning?) ...[
+                        const SizedBox(height: 8),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            warning,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.secondary),
+                          ),
+                        ),
+                      ],
+                      if (_saveMessage case final message?) ...[
+                        const SizedBox(height: 8),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            message,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.accent),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 18),
                       Text(
-                        'The microphone meter is live, but the modem decoder is not connected yet. No received data is interpreted or reported as delivered.',
+                        'Packet decoding runs off the UI thread. Received content is shown or saved only after the final checksum matches.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: colors.secondary,
                           height: 1.45,
@@ -362,6 +586,160 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           },
         ),
       ),
+    );
+  }
+}
+
+class _ReceiveTransferPanel extends StatelessWidget {
+  const _ReceiveTransferPanel({
+    required this.receiver,
+    required this.mode,
+    required this.rejectedPackets,
+  });
+
+  final protocol.TransferReceiver receiver;
+  final MfsKMode? mode;
+  final int rejectedPackets;
+
+  @override
+  Widget build(BuildContext context) {
+    final metadata = receiver.metadata!;
+    final colors = Theme.of(context).extension<SoundModemColors>()!;
+    final complete =
+        receiver.status == protocol.ReceiverStatus.completed &&
+        receiver.receipt != null;
+    final statusLabel = switch (receiver.status) {
+      protocol.ReceiverStatus.idle => 'WAITING FOR DATA',
+      protocol.ReceiverStatus.receiving => 'RECEIVING',
+      protocol.ReceiverStatus.completed when complete => 'CHECKSUM VERIFIED',
+      protocol.ReceiverStatus.completed => 'VERIFYING',
+      protocol.ReceiverStatus.cancelled => 'CANCELLED',
+      protocol.ReceiverStatus.failed => 'TRANSFER FAILED',
+    };
+    final statusColor = receiver.status == protocol.ReceiverStatus.failed
+        ? Theme.of(context).colorScheme.error
+        : complete
+        ? colors.accent
+        : colors.secondary;
+    final packetCount = receiver.receivedPacketCount;
+    final totalPackets = metadata.packetCount;
+    final progress = totalPackets == 0
+        ? (complete ? 1.0 : 0.0)
+        : (packetCount / totalPackets).clamp(0.0, 1.0);
+    final title = metadata.kind == protocol.TransferContentKind.file
+        ? metadata.name
+        : 'Incoming text';
+    final modeLabel = switch (mode) {
+      MfsKMode.safe => 'SAFE',
+      MfsKMode.normal => 'NORMAL',
+      MfsKMode.fast => 'FAST',
+      null => '—',
+    };
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: colors.surfaceRaised,
+        border: Border.all(color: colors.outline),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleSmall),
+              Text(
+                statusLabel,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: statusColor,
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ],
+          ),
+          if (receiver.status == protocol.ReceiverStatus.failed) ...[
+            const SizedBox(height: 8),
+            Text(
+              'The final checksum did not match. The received content was discarded.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          LinearProgressIndicator(
+            value: progress,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(3),
+            backgroundColor: colors.surface,
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 18,
+            runSpacing: 6,
+            children: [
+              _ReceiveMetric(
+                label: 'DATA',
+                value: '$packetCount / $totalPackets packets',
+              ),
+              _ReceiveMetric(
+                label: 'SIZE',
+                value: '${metadata.originalSize} bytes',
+              ),
+              _ReceiveMetric(label: 'MODE', value: modeLabel),
+              if (rejectedPackets > 0)
+                _ReceiveMetric(
+                  label: 'REJECTED',
+                  value: '$rejectedPackets packets',
+                ),
+              if (receiver.resentPackets > 0)
+                _ReceiveMetric(
+                  label: 'DUPLICATES',
+                  value: '${receiver.resentPackets} resent',
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReceiveMetric extends StatelessWidget {
+  const _ReceiveMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).extension<SoundModemColors>()!;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$label ',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: colors.secondary,
+            fontFamily: 'monospace',
+          ),
+        ),
+        Text(
+          value,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            fontFamily: 'monospace',
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
     );
   }
 }

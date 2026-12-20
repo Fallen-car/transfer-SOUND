@@ -7,10 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sound_modem/app.dart';
 import 'package:sound_modem/audio/audio_adapter.dart';
-import 'package:sound_modem/protocol/transfer.dart'
-    as protocol
-    show maxTransferBytes, TransferContentKind, TransferMode, TransferStatus;
+import 'package:sound_modem/audio/audio_packet_codec.dart';
+import 'package:sound_modem/dsp/mfsk.dart';
+import 'package:sound_modem/protocol/crc.dart';
+import 'package:sound_modem/protocol/frame.dart';
+import 'package:sound_modem/protocol/transfer.dart' as protocol;
 import 'package:sound_modem/screens/history_screen.dart';
+import 'package:sound_modem/screens/receive_screen.dart';
 import 'package:sound_modem/screens/send_screen.dart';
 import 'package:sound_modem/storage/transfer_history.dart';
 import 'package:sound_modem/theme/app_theme.dart';
@@ -25,7 +28,7 @@ void main() {
     await _pumpApp(tester);
 
     expect(find.text('Move data.\nBy sound.'), findsOneWidget);
-    expect(find.text('AUDIO LINK NOT CONNECTED'), findsOneWidget);
+    expect(find.text('AUDIO LINK AVAILABLE'), findsOneWidget);
     final sendLabel = find.text('SEND').first;
     expect(
       tester.widget<Text>(sendLabel).style?.color,
@@ -76,8 +79,42 @@ void main() {
     final startButton = tester.widget<FilledButton>(
       find.byKey(const ValueKey<String>('send-start')),
     );
-    expect(startButton.onPressed, isNull);
-    expect(find.text('AUDIO LINK NOT READY'), findsOneWidget);
+    expect(startButton.onPressed, isNotNull);
+    expect(find.text('SEND BY SOUND'), findsOneWidget);
+  });
+
+  testWidgets('Send reports playback failure without claiming delivery', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final audio = await _pumpApp(tester);
+    audio.failPlayback = true;
+
+    await tester.tap(find.text('SEND'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('send-message')),
+      'test payload',
+    );
+    await tester.pump();
+    final sendButton = find.byKey(const ValueKey<String>('send-start'));
+    await tester.ensureVisible(sendButton);
+    final onPressed = tester.widget<FilledButton>(sendButton).onPressed;
+    expect(onPressed, isNotNull);
+    await tester.runAsync(() async {
+      onPressed!();
+      await Future<void>.delayed(const Duration(seconds: 1));
+    });
+    await tester.pumpAndSettle();
+
+    expect(audio.startCaptureCount, greaterThan(0));
+    expect(audio.playSamplesCount, 1);
+    expect(find.textContaining('Transfer failed:'), findsOneWidget);
+    expect(find.text('CHECKSUM VERIFIED'), findsNothing);
+    expect(audio.isCapturing, isFalse);
   });
 
   testWidgets('Over-limit UTF-8 input is rejected without partial corruption', (
@@ -225,7 +262,15 @@ void main() {
 
     await tester.tap(find.text('RECEIVE'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('START LISTENING'));
+    final startButton = tester.widget<FilledButton>(
+      find.byKey(const ValueKey<String>('receive-listening-toggle')),
+    );
+    final start = startButton.onPressed;
+    expect(start, isNotNull);
+    await tester.runAsync(() async {
+      start!();
+      await Future<void>.delayed(const Duration(seconds: 1));
+    });
     await tester.pumpAndSettle();
     expect(audio.isCapturing, isTrue);
     expect(find.text('MICROPHONE ACTIVE'), findsOneWidget);
@@ -248,11 +293,173 @@ void main() {
     await tester.ensureVisible(toggleButton);
     final stopButton = tester.widget<FilledButton>(toggleButton);
     expect(stopButton.onPressed, isNotNull);
-    await tester.tap(toggleButton);
+    final stop = stopButton.onPressed;
+    await tester.runAsync(() async {
+      stop!();
+      await Future<void>.delayed(const Duration(seconds: 1));
+    });
     await tester.pumpAndSettle();
     expect(audio.stopCaptureCount, 1);
     expect(audio.isCapturing, isFalse);
     expect(find.text('MICROPHONE IDLE'), findsOneWidget);
+  });
+
+  testWidgets('Receive displays and saves only checksum-verified files', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final audio = _FakeAudioAdapter();
+    final recorded = <TransferHistoryEntry>[];
+    String? savedName;
+    List<int>? savedBytes;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SoundModemTheme.build(SoundTheme.phosphor),
+        home: ReceiveScreen(
+          audio: audio,
+          recordHistory: (entry) async => recorded.add(entry),
+          saveFile: (name, bytes) async {
+            savedName = name;
+            savedBytes = bytes;
+            return 'test destination';
+          },
+        ),
+      ),
+    );
+
+    final session = 0x01020304;
+    final payload = [0, 1, 2, 127, 128, 254, 255];
+    final metadata = protocol.TransferMetadata(
+      kind: protocol.TransferContentKind.file,
+      name: r'..\..\payload.bin',
+      mimeType: 'application/octet-stream',
+      originalSize: payload.length,
+      transmittedSize: payload.length,
+      packetCount: 1,
+      checksum: Crc.crc32Ieee(payload),
+      chunkSize: protocol.transferChunkSize,
+      isCompressed: false,
+    );
+    final frames = [
+      SoundFrame(type: FrameType.hello, sequence: 0, payload: _uint32(session)),
+      SoundFrame(
+        type: FrameType.metadata,
+        sequence: 0,
+        payload: [..._uint32(session), ...metadata.encode()],
+      ),
+      SoundFrame(
+        type: FrameType.data,
+        sequence: 0,
+        payload: [..._uint32(session), ..._uint32(0), ...payload],
+      ),
+      SoundFrame(
+        type: FrameType.end,
+        sequence: 1,
+        payload: [..._uint32(session), ..._uint32(metadata.checksum)],
+      ),
+    ];
+    const codec = AudioPacketCodec();
+    final packets = [
+      for (final frame in frames) codec.encode(frame, MfsKMode.fast),
+    ];
+
+    final startButton = tester.widget<FilledButton>(
+      find.byKey(const ValueKey<String>('receive-listening-toggle')),
+    );
+    final start = startButton.onPressed;
+    expect(start, isNotNull);
+    await tester.runAsync(() async {
+      start!();
+      await Future<void>.delayed(const Duration(seconds: 1));
+    });
+    await tester.pumpAndSettle();
+
+    for (var index = 0; index < packets.length; index++) {
+      await tester.runAsync(() async {
+        audio.emitSamples(packets[index]);
+        final deadline = DateTime.now().add(const Duration(seconds: 15));
+        while (audio.playSamplesCount <= index &&
+            DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pump();
+    }
+
+    expect(find.text('CHECKSUM VERIFIED'), findsOneWidget);
+    expect(recorded, hasLength(1));
+    expect(recorded.single.checksumVerified, isTrue);
+    expect(recorded.single.direction, TransferDirection.received);
+    expect(find.textContaining('not yet available'), findsNothing);
+
+    final saveButton = find.text('SAVE RECEIVED FILE');
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(savedName, 'payload.bin');
+    expect(savedBytes, payload);
+    expect(find.text('Saved to test destination'), findsOneWidget);
+
+    final rejectedSession = session + 1;
+    final rejectedFrames = [
+      SoundFrame(
+        type: FrameType.hello,
+        sequence: 0,
+        payload: _uint32(rejectedSession),
+      ),
+      SoundFrame(
+        type: FrameType.metadata,
+        sequence: 0,
+        payload: [..._uint32(rejectedSession), ...metadata.encode()],
+      ),
+      SoundFrame(
+        type: FrameType.data,
+        sequence: 0,
+        payload: [..._uint32(rejectedSession), ..._uint32(0), ...payload],
+      ),
+      SoundFrame(
+        type: FrameType.end,
+        sequence: 1,
+        payload: [
+          ..._uint32(rejectedSession),
+          ..._uint32(metadata.checksum ^ 1),
+        ],
+      ),
+    ];
+    final rejectedPackets = [
+      for (final frame in rejectedFrames) codec.encode(frame, MfsKMode.fast),
+    ];
+    for (var index = 0; index < rejectedPackets.length; index++) {
+      await tester.runAsync(() async {
+        audio.emitSamples(rejectedPackets[index]);
+        final expectedAckCount = packets.length + index + 1;
+        final deadline = DateTime.now().add(const Duration(seconds: 15));
+        while (audio.playSamplesCount < expectedAckCount &&
+            DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pump();
+    }
+
+    expect(find.text('TRANSFER FAILED'), findsOneWidget);
+    expect(find.textContaining('checksum did not match'), findsOneWidget);
+    expect(find.text('CHECKSUM VERIFIED'), findsNothing);
+    expect(find.text('SAVE RECEIVED FILE'), findsNothing);
+    expect(recorded, hasLength(1));
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await audio.dispose();
+    });
   });
 
   testWidgets('Settings plays a test tone and reports calibration level', (
@@ -307,7 +514,15 @@ void main() {
 
       await tester.tap(find.text('RECEIVE'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('START LISTENING'));
+      final startButton = tester.widget<FilledButton>(
+        find.byKey(const ValueKey<String>('receive-listening-toggle')),
+      );
+      final start = startButton.onPressed;
+      expect(start, isNotNull);
+      await tester.runAsync(() async {
+        start!();
+        await Future<void>.delayed(const Duration(seconds: 1));
+      });
       await tester.pumpAndSettle();
 
       expect(audio.isCapturing, isFalse);
@@ -333,7 +548,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: SoundModemTheme.build(SoundTheme.phosphor),
-        home: SendScreen(pickFile: () async => selectedFiles.removeAt(0)),
+        home: SendScreen(
+          audio: _FakeAudioAdapter(),
+          pickFile: () async => selectedFiles.removeAt(0),
+        ),
       ),
     );
 
@@ -352,6 +570,13 @@ void main() {
     expect(find.text('0 B'), findsOneWidget);
   });
 }
+
+List<int> _uint32(int value) => [
+  (value >> 24) & 0xFF,
+  (value >> 16) & 0xFF,
+  (value >> 8) & 0xFF,
+  value & 0xFF,
+];
 
 Future<_FakeAudioAdapter> _pumpApp(WidgetTester tester) async {
   final audio = _FakeAudioAdapter();
@@ -375,8 +600,10 @@ class _FakeAudioAdapter implements AudioAdapter {
   int testToneCount = 0;
   int startCaptureCount = 0;
   int stopCaptureCount = 0;
+  int playSamplesCount = 0;
   bool lastToneHadListener = false;
   bool microphonePermissionGranted = true;
+  bool failPlayback = false;
 
   @override
   Stream<Float32List> get inputSamples =>
@@ -417,7 +644,10 @@ class _FakeAudioAdapter implements AudioAdapter {
   Future<void> playSamples(
     Float32List samples, {
     int sampleRate = 48000,
-  }) async {}
+  }) async {
+    playSamplesCount++;
+    if (failPlayback) throw StateError('simulated speaker failure');
+  }
 
   @override
   Future<void> playTestTone({

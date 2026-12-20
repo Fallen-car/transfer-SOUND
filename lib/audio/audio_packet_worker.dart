@@ -207,12 +207,12 @@ class AudioPacketWorker {
 
 class AudioPacketWorkerResult {
   const AudioPacketWorkerResult({
-    required this.frames,
+    required this.packets,
     required this.rejectedPackets,
     required this.lastError,
   });
 
-  final List<SoundFrame> frames;
+  final List<AudioPacketDecodeResult> packets;
   final int rejectedPackets;
   final String? lastError;
 }
@@ -266,7 +266,7 @@ void _audioPacketWorkerMain(_AudioPacketWorkerBootstrap bootstrap) {
             throw const FormatException('Expected Float32List audio samples');
           }
           result = AudioPacketWorkerResult(
-            frames: decoder.addSamples(samples),
+            packets: decoder.addPackets(samples),
             rejectedPackets: decoder.rejectedPackets,
             lastError: decoder.lastError,
           );

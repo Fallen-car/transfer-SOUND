@@ -26,9 +26,9 @@ void main() {
         for (final mode in MfsKMode.values) {
           final samples = await worker.encode(frame, mode);
           final result = await worker.addSamples(samples);
-          expect(result.frames, hasLength(1), reason: mode.name);
+          expect(result.packets, hasLength(1), reason: mode.name);
           expect(
-            result.frames.single.payload,
+            result.packets.single.frame.payload,
             frame.payload,
             reason: mode.name,
           );
@@ -46,10 +46,18 @@ void main() {
     senderAudio.peer = receiverAudio;
     receiverAudio.peer = senderAudio;
     final receiver = TransferReceiver();
-    final senderLink = AudioTransferLink(audio: senderAudio);
+    var observedSampleCount = 0;
+    final senderLink = AudioTransferLink(
+      audio: senderAudio,
+      onSamples: (samples) => observedSampleCount += samples.length,
+    );
+    final receivedModes = <MfsKMode>[];
     final receiverLink = AudioTransferLink(
       audio: receiverAudio,
-      onFrame: receiver.handleFrame,
+      onPacket: (packet) {
+        receivedModes.add(packet.mode);
+        return receiver.handleFrame(packet.frame);
+      },
     );
     await receiverLink.start();
     await senderLink.start();
@@ -74,6 +82,9 @@ void main() {
       expect(result.checksumVerified, isTrue);
       expect(receiver.status, ReceiverStatus.completed);
       expect(receiver.receipt!.payload, payload);
+      expect(receivedModes, isNotEmpty);
+      expect(receivedModes, everyElement(MfsKMode.fast));
+      expect(observedSampleCount, greaterThan(0));
     } finally {
       await senderLink.dispose();
       await receiverLink.dispose();
@@ -144,21 +155,24 @@ void main() {
   });
 
   test(
-    'Audio transfer link surfaces capture errors and releases the mic',
+    'Audio transfer link releases capture once when failure races disposal',
     () async {
       final audio = _LoopbackAudioAdapter();
       final link = AudioTransferLink(audio: audio);
       await link.start();
+      audio.stopGate = Completer<void>();
       final errorFuture = link.errors.first;
       audio.emitError(StateError('simulated microphone failure'));
 
       final error = await errorFuture;
       expect(error.error, isA<StateError>());
+      final disposeFuture = link.dispose();
       await Future<void>.delayed(Duration.zero);
+      expect(audio.stopCaptureCount, 1);
+      audio.stopGate!.complete();
+      await disposeFuture;
       expect(link.isListening, isFalse);
       expect(audio.isCapturing, isFalse);
-
-      await link.dispose();
     },
   );
 
@@ -177,6 +191,8 @@ class _LoopbackAudioAdapter implements AudioAdapter {
   StreamController<Float32List>? _input;
   bool _capturing = false;
   bool failNextPlayback = false;
+  Completer<void>? stopGate;
+  int stopCaptureCount = 0;
 
   @override
   Stream<Float32List> get inputSamples =>
@@ -241,6 +257,8 @@ class _LoopbackAudioAdapter implements AudioAdapter {
 
   @override
   Future<void> stopCapture() async {
+    stopCaptureCount++;
+    await stopGate?.future;
     final input = _input;
     _input = null;
     _capturing = false;

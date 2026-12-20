@@ -10,6 +10,9 @@ import 'audio_packet_codec.dart';
 import 'audio_packet_worker.dart';
 
 typedef AudioFrameHandler = FutureOr<SoundFrame?> Function(SoundFrame frame);
+typedef AudioPacketHandler =
+    FutureOr<SoundFrame?> Function(AudioPacketDecodeResult packet);
+typedef AudioSamplesHandler = void Function(Float32List samples);
 
 class AudioLinkError {
   const AudioLinkError({required this.error, required this.stackTrace});
@@ -23,22 +26,32 @@ class AudioTransferLink implements TransferLink {
     required AudioAdapter audio,
     AudioPacketCodec codec = const AudioPacketCodec(),
     AudioFrameHandler? onFrame,
+    AudioPacketHandler? onPacket,
+    AudioSamplesHandler? onSamples,
     this.sampleRate = audioSampleRate,
     this.turnaroundDelay = const Duration(milliseconds: 100),
   }) : _audio = audio,
        _onFrame = onFrame,
+       _onPacket = onPacket,
+       _samplesHandler = onSamples,
        _worker = AudioPacketWorker(codec: codec, sampleRate: sampleRate) {
     if (turnaroundDelay < Duration.zero) {
       throw ArgumentError.value(turnaroundDelay, 'turnaroundDelay');
+    }
+    if (onFrame != null && onPacket != null) {
+      throw ArgumentError('Provide only one of onFrame or onPacket');
     }
   }
 
   final AudioAdapter _audio;
   final AudioFrameHandler? _onFrame;
+  final AudioPacketHandler? _onPacket;
+  final AudioSamplesHandler? _samplesHandler;
   final AudioPacketWorker _worker;
   final int sampleRate;
   final Duration turnaroundDelay;
-  final Queue<SoundFrame> _requests = Queue<SoundFrame>();
+  final Queue<AudioPacketDecodeResult> _requests =
+      Queue<AudioPacketDecodeResult>();
   final Queue<SoundFrame> _responses = Queue<SoundFrame>();
   final List<Completer<SoundFrame?>> _responseWaiters =
       <Completer<SoundFrame?>>[];
@@ -46,6 +59,7 @@ class AudioTransferLink implements TransferLink {
       StreamController<AudioLinkError>.broadcast();
   StreamSubscription<Float32List>? _samplesSubscription;
   AudioLinkError? _failure;
+  Future<void>? _stopFuture;
   MfsKMode _mode = MfsKMode.normal;
   bool _listening = false;
   bool _ownsCapture = false;
@@ -196,7 +210,17 @@ class AudioTransferLink implements TransferLink {
     }
   }
 
-  Future<void> _stopListening() async {
+  Future<void> _stopListening() {
+    final stopping = _stopFuture;
+    if (stopping != null) return stopping;
+    final future = _stopListeningOnce();
+    _stopFuture = future;
+    return future.whenComplete(() {
+      if (identical(_stopFuture, future)) _stopFuture = null;
+    });
+  }
+
+  Future<void> _stopListeningOnce() async {
     final subscription = _samplesSubscription;
     _samplesSubscription = null;
     try {
@@ -213,6 +237,12 @@ class AudioTransferLink implements TransferLink {
 
   void _onSamples(Float32List samples) {
     if (_disposed || _failure != null) return;
+    try {
+      _samplesHandler?.call(samples);
+    } catch (error, stackTrace) {
+      _fail(error, stackTrace);
+      return;
+    }
     unawaited(_decodeSamples(samples));
   }
 
@@ -221,13 +251,14 @@ class AudioTransferLink implements TransferLink {
       final result = await _worker.addSamples(samples);
       _rejectedPackets = result.rejectedPackets;
       _lastDecodeError = result.lastError;
-      for (final frame in result.frames) {
+      for (final packet in result.packets) {
+        final frame = packet.frame;
         final handler = _onFrame;
-        if (handler == null) {
+        if (handler == null && _onPacket == null) {
           _deliverResponse(frame);
         } else if (frame.type != FrameType.acknowledgement &&
             frame.type != FrameType.negativeAcknowledgement) {
-          _requests.addLast(frame);
+          _requests.addLast(packet);
         }
       }
       _processRequests();
@@ -250,7 +281,11 @@ class AudioTransferLink implements TransferLink {
   Future<void> _drainRequests() async {
     try {
       while (_requests.isNotEmpty && !_disposed) {
-        final response = await _onFrame!(_requests.removeFirst());
+        final packet = _requests.removeFirst();
+        final packetHandler = _onPacket;
+        final response = packetHandler != null
+            ? await packetHandler(packet)
+            : await _onFrame!(packet.frame);
         if (response == null) continue;
         if (turnaroundDelay > Duration.zero) {
           await Future<void>.delayed(turnaroundDelay);

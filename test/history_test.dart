@@ -64,7 +64,8 @@ void main() {
         chunkSize: transferChunkSize,
         isCompressed: false,
       );
-      const result = TransferResult(
+      final result = TransferResult(
+        metadata: metadata,
         status: TransferStatus.completed,
         mode: TransferMode.normal,
         packetCount: 1,
