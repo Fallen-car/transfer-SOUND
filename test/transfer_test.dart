@@ -78,14 +78,14 @@ void main() {
 
       expect(result.status, TransferStatus.completed);
       expect(result.checksumVerified, isTrue);
-      expect(result.packetCount, 26);
-      expect(result.acknowledgedPackets, 26);
+      expect(result.packetCount, 100);
+      expect(result.acknowledgedPackets, 100);
       expect(result.resentPackets, greaterThanOrEqualTo(2));
       expect(result.compressed, isFalse);
       expect(receiver.status, ReceiverStatus.completed);
       expect(receiver.receipt!.metadata.name, 'large.bin');
       expect(receiver.receipt!.payload, payload);
-      expect(progressUpdates, 26);
+      expect(progressUpdates, 100);
       expect(link.modeChanges, contains(TransferMode.safe));
     },
   );

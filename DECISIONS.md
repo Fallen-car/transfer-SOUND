@@ -100,7 +100,8 @@ in favor of offline operation, transfer integrity, and small dependencies.
 
 ## D-010: Reliable transfer defaults
 
-- **Decision:** Use 4,088-byte data chunks, CRC-32/IEEE over the original
+- **Decision:** Use 1,024-byte data chunks (the frame limit is 4,088 bytes),
+  CRC-32/IEEE over the original
   uncompressed payload, three ACK retries, and three repeated Safe-mode copies
   when the return channel is unavailable. Step down after two unacknowledged
   attempts and step up after ten consecutive acknowledged packets.
@@ -108,3 +109,34 @@ in favor of offline operation, transfer integrity, and small dependencies.
   100 KiB transfer cap, and make the unconfirmed one-way outcome explicit.
 - **Alternatives:** Treat an unacknowledged send as success, or use unbounded
   retries. Both could mislead users or leave a session stuck indefinitely.
+
+## D-011: M4 audio backend versions
+
+- **Decision:** Use `record` 6.1.2 for PCM microphone streams and
+  `flutter_soloud` 4.0.0 for PCM playback on the current SDK. The resolved Linux
+  `record_linux` implementation captures raw PCM with `parecord`; Linux
+  deployments must provide PulseAudio/PipeWire tools (`parecord`, `pactl`, and
+  `ffmpeg` as documented by the package).
+- **Why:** Pub.dev lists the recorder for Android, Windows, and Linux, and the
+  SoLoud 4.0.0 release lists all three targets. Newer `record` releases require
+  Dart 3.12+, while SoLoud 5.2+ conflicts with Flutter 3.41.6's pinned `meta`
+  version, so those versions cannot resolve in this environment. The recorder's
+  6.1.2 feature matrix does not list Linux PCM streaming; its locked Linux
+  implementation does expose raw PCM streaming, so this path remains a
+  platform-specific risk pending CI/Linux hardware verification.
+- **Alternatives:** Raise the project's Flutter/Dart baseline or write custom
+  native capture/playback plugins. Both expand the platform scope before the
+  resolved backend has been built and tested.
+
+## D-012: Android release packaging
+
+- **Decision:** Keep the normal universal APK available for convenience, but
+  use ABI-split APKs for distribution when package size matters.
+- **Why:** The universal release APK measured 53.1 MiB, over the SRS's 50 MB
+  size target. ABI-specific release APKs measured 15.3–20.2 MB. Installed
+  application size has not been measured, so the APK result is not presented as
+  an installed-size measurement.
+- **Alternatives:** Remove audio/plugin functionality to reduce the universal
+  package before measuring ABI-specific outputs. This would compromise the
+  required audio implementation without evidence that installed size exceeds
+  the target.

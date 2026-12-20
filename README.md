@@ -8,9 +8,9 @@ GPT service or send data to a network.
 ## Current status
 
 The Flutter foundation, audible-band MFSK/protocol core, reliable-transfer
-state machine, and deterministic simulation are implemented and tested. The
-send, receive, and chat screens still explain that live audio transport is not
-connected; the app UI does not yet transmit or receive. See [STATUS.md](./STATUS.md)
+state machine, deterministic simulation, and cross-platform audio I/O adapter
+are implemented and tested. The adapter is not yet connected to the send or
+receive flows, so the app does not yet transmit or receive. See [STATUS.md](./STATUS.md)
 for milestone progress and verified results, [PROTOCOL.md](./docs/PROTOCOL.md)
 for the current wire format, and
 [SIMULATED_CHANNEL_REPORT.md](./docs/SIMULATED_CHANNEL_REPORT.md) for simulation

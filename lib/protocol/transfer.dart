@@ -7,7 +7,8 @@ import 'crc.dart';
 import 'frame.dart';
 
 const int maxTransferBytes = 100 * 1024;
-const int transferChunkSize = SoundFrame.maxPayloadLength - 8;
+const int maxTransferChunkSize = SoundFrame.maxPayloadLength - 8;
+const int transferChunkSize = 1024;
 
 enum TransferContentKind {
   text(0),
@@ -156,8 +157,8 @@ class TransferMetadata {
         'transmittedSize',
       );
     }
-    if (chunkSize < 1 || chunkSize > transferChunkSize) {
-      throw RangeError.range(chunkSize, 1, transferChunkSize, 'chunkSize');
+    if (chunkSize < 1 || chunkSize > maxTransferChunkSize) {
+      throw RangeError.range(chunkSize, 1, maxTransferChunkSize, 'chunkSize');
     }
     final expectedPackets = (transmittedSize + chunkSize - 1) ~/ chunkSize;
     if (packetCount != expectedPackets) {

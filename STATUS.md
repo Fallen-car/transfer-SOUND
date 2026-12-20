@@ -19,8 +19,8 @@ acoustic transfer has been performed.
 | M1 Foundations | Flutter Android/Windows/Linux scaffold, architecture, lint, CI, theme baseline, project docs | Complete | Formatter, analyzer, widget tests, Windows debug build, Android release build |
 | M2 Core modem | Pure-Dart protocol/DSP, CRC, framing, FEC, modulation, noisy-channel simulation | Complete | Formatter/analyzer, 26 tests, reproducible SNR/BER report |
 | M3 Reliable transfer | Handshake, metadata, ACK/NACK, retries, modes, cancellation, checksum verification | Complete | 35 tests; exact-byte 102,400-byte transfer and one-way loss recovery |
-| M4 Audio I/O | Capture/playback adapters, permissions, device and calibration flows | In progress | Platform builds and documented real-device test limitations |
-| M5 UI | Send/receive/dashboard/result/history/settings, accessible retro UI and visualizations | Not started (M1 shell only) | Widget tests, responsive checks, all dashboard fields represented |
+| M4 Audio I/O | Capture/playback adapters, permissions, device and calibration flows | Complete (hardware validation pending) | Windows debug and Android debug/release builds; merged Android permissions; PCM/calibration tests |
+| M5 UI | Send/receive/dashboard/result/history/settings, accessible retro UI and visualizations | In progress (M1 shell only) | Widget tests, responsive checks, all dashboard fields represented |
 | M6 Chat | Half-duplex session, queue, message states, history | Not started | State-machine and widget tests |
 | M7 Notifications/background | Platform notifications, Android foreground audio service, desktop tray | Not started | Package/platform verification and platform-specific checks |
 | M8 Hardening | Interruptions, privacy, accessibility, performance/resource checks | Not started | Automated checks plus explicit manual gaps |
@@ -30,8 +30,9 @@ acoustic transfer has been performed.
 
 - Flutter 3.41.6 and Dart 3.11.4 are installed.
 - Windows desktop build tools and Windows 11 are available.
-- Android SDK 36.1.0 is present. `flutter build apk` succeeded for debug and
-  release, though `flutter doctor` still reports Android license status unknown.
+- Android SDK 36.1.0 is present. Debug, release, and ABI-split release APKs
+  built successfully; `flutter doctor` still reports Android license status
+  unknown.
 - No Android device/emulator is currently connected.
 - Linux is not available as a build host in this Windows environment.
 - No live acoustic transfer or physical microphone/speaker test has been done.
@@ -64,13 +65,20 @@ acoustic transfer has been performed.
 - M1 is complete and tagged `m1`.
 - M2 is complete, passed the project quality gates, and is tagged `m2`.
 - M3 is complete, passed the project quality gates, and is tagged `m3`.
-- M4 is active: evaluate a shared low-latency audio path and platform adapters.
-- M5 UI has only its initial shell and setup previews; the transfer dashboard,
-  history persistence, files, and functional send/receive remain unfinished.
+- M4 is complete and tagged `m4`: shared PCM capture/playback adapter, device
+  selection APIs, test tone, volume control, calibration analysis, and Android
+  microphone permission are implemented. Windows debug and Android debug,
+  release, and ABI-split release builds pass. Real hardware and Linux operation
+  remain unverified.
+- M5 UI has its initial shell and setup previews; the transfer dashboard,
+  history persistence, file selection, and functional send/receive remain
+  unfinished.
 
 ### Next
 
-- Verify plugin/platform support before choosing the M4 audio I/O implementation.
+- Connect the audio adapter to the settings and receive workflows, while
+  keeping transfer success disabled until acoustic demodulation and checksum
+  verification are wired end to end.
 - Keep transfer success gated on final checksum verification; do not present
   protocol simulation as a real acoustic transfer.
 
@@ -86,17 +94,20 @@ acoustic transfer has been performed.
 | `dart format --set-exit-if-changed lib test tool` | Pass |
 | `flutter analyze --fatal-infos` | Pass; no issues |
 | `flutter test` | Pass; all 35 tests (widget, protocol, DSP, simulation, transfer) |
-| `flutter build windows --debug` | Pass |
-| `flutter build apk --debug` | Pass |
-| `flutter build apk --release` | Pass; APK 44.7 MB (installed size not measured) |
-| Merged Android manifest INTERNET permission | None found |
+| `flutter test` (after M4) | Pass; all 41 tests |
+| `flutter build windows --debug` (after M4) | Pass |
+| `flutter build apk --debug` (after M4) | Pass |
+| `flutter build apk --release` | Pass; universal APK 53.1 MiB (installed size not measured; exceeds the SRS 50 MB package-size target) |
+| `flutter build apk --release --split-per-abi` | Pass; armeabi-v7a 15.3 MB, arm64-v8a 18.5 MB, x86_64 20.2 MB |
+| Merged Android manifest `RECORD_AUDIO` | Present |
+| Merged Android manifest `INTERNET` | None found |
 | `flutter build linux --debug` | Not supported on this Windows host; command confirms Linux hosts are required |
 | GitHub Actions workflow | Added but not run remotely |
 | `dart run tool\snr_report.dart` | Pass; output persisted in `docs/SIMULATED_CHANNEL_REPORT.md` |
 | Simulated Normal mode at 15 dB | 100/100 intact packets; 0.001088 raw coded BER; 115.8 bit/s payload goodput |
 | Simulated two-way transfer | Exact 102,400-byte payload reconstructed after two dropped data-frame attempts; final CRC-32 verified |
 | Simulated one-way fallback | Repeated frames recovered after one dropped data frame; receiver completed; sender correctly reported unconfirmed |
-| Real acoustic transfer / throughput / BER | Not measured; no audio I/O or physical test hardware |
+| Real acoustic transfer / throughput / BER | Not measured; no physical audio hardware or Android device available |
 
 ## M2 results and limits
 
@@ -114,3 +125,18 @@ acoustic transfer has been performed.
   loss; it does not pass the entire transfer through generated acoustic samples.
 - Physical audio I/O, real-world 100 KiB throughput, and hardware packet-error
   rates remain unmeasured.
+
+## M4 audio I/O results and limits
+
+- Added a platform adapter for mono 48 kHz PCM16 microphone capture and
+  speaker playback, device enumeration/selection, volume, and a bounded test
+  tone. PCM conversion and synthetic calibration analysis have unit tests.
+- Windows debug and Android debug/release builds pass. The merged Android
+  manifest has `RECORD_AUDIO` and does not request `INTERNET`.
+- The universal release APK is 53.1 MiB. ABI-specific release APKs are
+  15.3–20.2 MB; installed size has not been measured. Ship ABI-specific
+  packages if the 50 MB distribution limit is strict.
+- No physical microphone, speaker, Android device, or Linux host was available,
+  so device switching, permissions at runtime, calibration accuracy, and audio
+  latency still need manual verification. Linux capture also depends on the
+  PulseAudio/PipeWire utilities documented in `DECISIONS.md`.

@@ -49,7 +49,7 @@ version-1 metadata record:
 | Schema version | 1 byte | `1` |
 | Content kind | 1 byte | `0` text, `1` file |
 | Compression flag | 1 byte | `0` uncompressed, `1` zlib |
-| Chunk size | 2 bytes | At most 4,088 bytes |
+| Chunk size | 2 bytes | Sender uses 1,024; protocol maximum is 4,088 |
 | Original size | 4 bytes | Uncompressed byte count; maximum 102,400 |
 | Transmitted size | 4 bytes | Compressed or original byte count |
 | Packet count | 2 bytes | `ceil(transmitted size / chunk size)` |
