@@ -60,6 +60,28 @@ prove performance across different acoustic devices, rooms, or independently
 sampled conditions. Other table cells have only five trials and should be
 treated as exploratory.
 
+## End-to-end two-way transfer through generated audio
+
+`dart run tool\audio_transfer_report.dart` transfers a deterministic random
+102,400-byte file through `ReliableTransferSender`, `AudioPacketCodec`, and the
+simulated acoustic channel for every request and ACK. The receiver reconstructs
+the exact bytes and verifies the final CRC-32.
+
+- Channel: 18 dB SNR, 0.6 volume, 1 ms echo delay at gain 0.04, +120 ppm clock
+  drift, 137 leading silent samples, deterministic noise seed.
+- Data: 100 packets; the first attempt for one DATA packet was deliberately
+  dropped and retried.
+- Result: completed with final checksum verified; 100 packets acknowledged,
+  one resend, zero decoder failures. Adaptive mode used Normal and then Fast.
+- Summed generated two-way waveform airtime: 1,102.17 s.
+- Payload goodput over that generated airtime: 743.3 bit/s.
+
+The airtime sum includes the audio packet headers, RS coding, silent guards,
+ACKs, and retransmission. It is computed from generated sample counts, not a
+wall-clock playback, and does not include physical device latency or operating
+system buffering. This validates the software path only; it is not a real-world
+throughput or reliability claim.
+
 ## Modulation parameters
 
 | Mode | 4-FSK tones (Hz) | Symbol duration | Nominal raw rate at 48 kHz |
@@ -78,11 +100,12 @@ seconds.
 - The simulation does not model every speaker/microphone frequency response,
   nonlinear clipping, device AGC, operating-system audio buffering, or
   real-room impulse response.
-- A 100 KB end-to-end file transfer, ACK/retry behavior, and final transfer
-  checksum have not yet been measured; those are M3 work.
-- Throughput above is simulated, coded-frame payload goodput for a 32-byte test
-  payload, not a 100 KB real-world measurement. Do not extrapolate it as a
-  hardware guarantee.
+- The 100 KB end-to-end transfer is now measured only through generated audio
+  samples in a deterministic simulator. Physical ACK/retry behavior, final
+  checksum performance, and throughput remain unmeasured.
+- The table's per-packet rates are for 32-byte payloads; the separate 100 KiB
+  result includes whole-transfer overhead but is still simulated. Do not
+  extrapolate either result as a hardware guarantee.
 - Real Android, Windows, and Linux microphone/speaker tests are still required.
 - Re-run with more trials and recorded hardware captures before making stronger
   reliability claims.

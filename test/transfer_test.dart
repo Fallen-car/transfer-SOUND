@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sound_modem/protocol/crc.dart';
 import 'package:sound_modem/protocol/frame.dart';
 import 'package:sound_modem/protocol/transfer.dart';
+import 'package:sound_modem/simulation/audio_transfer_link.dart';
 import 'package:sound_modem/simulation/transfer_link.dart';
 
 void main() {
@@ -87,6 +88,81 @@ void main() {
       expect(receiver.receipt!.payload, payload);
       expect(progressUpdates, 100);
       expect(link.modeChanges, contains(TransferMode.safe));
+    },
+  );
+
+  test(
+    'Two-way 100 KiB transfer verifies exact bytes through noisy MFSK packets',
+    () async {
+      final random = Random(2026);
+      final payload = List<int>.generate(
+        maxTransferBytes,
+        (_) => random.nextInt(256),
+      );
+      final receiver = TransferReceiver();
+      var firstDataPacketDropped = false;
+      final link = SimulatedAudioTransferLink(
+        receiver: receiver,
+        snrDb: 18,
+        randomSeed: 2026,
+        dropFrame: (frame, _) {
+          if (frame.type == FrameType.data && !firstDataPacketDropped) {
+            firstDataPacketDropped = true;
+            return true;
+          }
+          return false;
+        },
+      );
+
+      final result = await sender.send(
+        payload,
+        link: link,
+        kind: TransferContentKind.file,
+        name: 'audio-test.bin',
+        sessionId: 0x10203040,
+        responseTimeout: const Duration(milliseconds: 5),
+      );
+
+      expect(result.status, TransferStatus.completed);
+      expect(result.checksumVerified, isTrue);
+      expect(result.packetCount, 100);
+      expect(result.acknowledgedPackets, 100);
+      expect(receiver.status, ReceiverStatus.completed);
+      expect(receiver.receipt!.payload, payload);
+      expect(firstDataPacketDropped, isTrue);
+      expect(result.resentPackets, greaterThan(0));
+      expect(link.droppedTransmissions, 1);
+      expect(link.corruptedTransmissions, 0);
+      expect(link.simulatedAirtime, greaterThan(Duration.zero));
+    },
+  );
+
+  test(
+    'One-way audio fallback completes only as unconfirmed at the sender',
+    () async {
+      final receiver = TransferReceiver();
+      final payload = List<int>.generate(256, (index) => (index * 97) & 0xFF);
+      final link = SimulatedAudioTransferLink(
+        receiver: receiver,
+        returnChannelAvailable: false,
+        randomSeed: 11,
+      );
+
+      final result = await sender.send(
+        payload,
+        link: link,
+        kind: TransferContentKind.text,
+        mimeType: 'text/plain',
+        oneWayCopies: 3,
+        sessionId: 55,
+        responseTimeout: const Duration(milliseconds: 1),
+      );
+
+      expect(result.status, TransferStatus.sentUnconfirmed);
+      expect(result.checksumVerified, isFalse);
+      expect(receiver.status, ReceiverStatus.completed);
+      expect(receiver.receipt!.payload, payload);
+      expect(link.simulatedAirtime, greaterThan(Duration.zero));
     },
   );
 

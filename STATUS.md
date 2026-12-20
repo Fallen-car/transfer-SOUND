@@ -8,9 +8,11 @@ The project has a Flutter app scaffold, an adaptive old-school terminal UI, and
 tested pure-Dart modem and reliable-transfer cores. The deterministic acoustic
 channel passed 100/100 Normal-mode packet trials at 15 dB SNR, and the frame-level
 transfer simulator verified an exact 102,400-byte two-way transfer with retries.
-These are software simulation results only. Settings and Receive expose real
-audio-device controls and a live microphone monitor, but modulation is not
-connected to the UI and no acoustic data transfer has been performed.
+A second end-to-end simulation passed that payload through generated MFSK audio
+packets at 18 dB, including one retry and final CRC-32 verification. These are
+software simulation results only. Settings and Receive expose real audio-device
+controls and a live microphone monitor, but modulation is not connected to the
+UI and no physical acoustic transfer has been performed.
 
 ## Plan and milestone tracking
 
@@ -82,6 +84,11 @@ connected to the UI and no acoustic data transfer has been performed.
   RS-protected MFSK body, and explicit silent guards. It passes synthetic
   leading-silence/noise/echo/clock-drift tests; microphone stream framing,
   real audio transfer, and airtime targets are still unverified.
+- Connected the envelope to a simulation-only `TransferLink`. An exact
+  102,400-byte two-way transfer passed at 18 dB SNR with 100 acknowledged data
+  packets, one deliberate drop/retry, and final CRC-32 verification. Summed
+  generated waveform airtime was 1,102.17 s (743.3 bit/s payload goodput);
+  this does not model real playback or microphone latency.
 
 ### Next
 
@@ -108,8 +115,9 @@ connected to the UI and no acoustic data transfer has been performed.
 | `flutter analyze --fatal-infos` | Pass; no issues |
 | `flutter test` | Pass; all 35 tests (widget, protocol, DSP, simulation, transfer) |
 | `flutter test` (after M4) | Pass; all 41 tests |
-| `flutter test` (after M5 UI work) | Pass; 49 tests, including microphone denial, capture start/stop, test tone, calibration UI, file-size boundary, and audio packet framing |
+| `flutter test` (after M5 UI work) | Pass; all 51 tests, including microphone denial, capture start/stop, test tone, calibration UI, file-size boundary, audio packet framing, and two-way/one-way acoustic simulation |
 | `flutter test test\\audio_packet_test.dart` | Pass; four envelope tests, including noisy simulated-channel recovery and a multi-codeword transfer chunk |
+| `dart run tool\\audio_transfer_report.dart` | Pass; exact 102,400-byte two-way audio-packet simulation; 1,102.17 s generated airtime, 743.3 bit/s payload goodput |
 | `flutter build windows --debug` (after M4) | Pass |
 | `flutter build apk --debug` (after M4) | Pass |
 | `flutter build apk --release` | Pass; universal APK 53.1 MiB (installed size not measured; exceeds the SRS 50 MB package-size target) |
@@ -118,6 +126,8 @@ connected to the UI and no acoustic data transfer has been performed.
 | `flutter build apk --debug` (after M5 audio UI) | Pass |
 | `flutter build windows --debug` (after file-picker changes) | Pass |
 | `flutter build apk --debug` (after file-picker changes) | Pass |
+| `flutter build windows --debug` (after audio packet simulation) | Pass |
+| `flutter build apk --debug` (after audio packet simulation) | Pass |
 | Merged Android manifest `RECORD_AUDIO` | Present |
 | Merged Android manifest `INTERNET` | None found |
 | `flutter build linux --debug` | Not supported on this Windows host; command confirms Linux hosts are required |
@@ -126,6 +136,7 @@ connected to the UI and no acoustic data transfer has been performed.
 | Simulated Normal mode at 15 dB | 100/100 intact packets; 0.001088 raw coded BER; 115.8 bit/s payload goodput |
 | Simulated two-way transfer | Exact 102,400-byte payload reconstructed after two dropped data-frame attempts; final CRC-32 verified |
 | Simulated one-way fallback | Repeated frames recovered after one dropped data frame; receiver completed; sender correctly reported unconfirmed |
+| Simulated two-way audio-packet transfer | Exact 102,400-byte payload; 100 packets acknowledged, one deliberate drop/retry, 0 decoder failures, final CRC-32 verified at 18 dB |
 | Real acoustic transfer / throughput / BER | Not measured; no physical audio hardware or Android device available |
 
 ## M2 results and limits
@@ -140,8 +151,9 @@ connected to the UI and no acoustic data transfer has been performed.
   2,000 bit/s respectively. These are software results, not hardware results.
 - The 100-trial Normal/15 dB run passed the SRS's packet-success threshold.
   Other mode/SNR report cells used only five deterministic trials.
-- The 100 KiB reliability test uses an in-memory frame link with simulated frame
-  loss; it does not pass the entire transfer through generated acoustic samples.
+- The two-way 100 KiB transfer also passed through a simulation-only audio link
+  that modulates and demodulates every protocol frame. Its 743.3 bit/s payload
+  goodput is based on generated sample airtime, not real-time playback.
 - Physical audio I/O, real-world 100 KiB throughput, and hardware packet-error
   rates remain unmeasured.
 
