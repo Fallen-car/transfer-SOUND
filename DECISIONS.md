@@ -152,3 +152,17 @@ in favor of offline operation, transfer integrity, and small dependencies.
   success before final CRC-32 verification.
 - **Alternatives:** Show synthetic progress or treat microphone activity as
   reception. Either would be misleading and could lose user data.
+
+## D-014: File selection remains size-bounded
+
+- **Decision:** Use `file_picker` 10.3.10 for native single-file selection on
+  Android, Windows, and Linux. Request a read stream rather than loading file
+  contents eagerly, and reject files larger than 102,400 bytes before any
+  transmission is possible.
+- **Why:** The package version supports the project's Flutter/Dart baseline
+  and all three required platforms. Streaming avoids reading an arbitrarily
+  large selected file into memory just to validate its size.
+- **Alternatives:** Load bytes immediately or use a platform-specific picker.
+  Eager reads can cause unnecessary memory use; custom pickers duplicate
+  platform behavior. Transfer remains disabled until the acoustic link is
+  integrated.

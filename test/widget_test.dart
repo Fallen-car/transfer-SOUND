@@ -2,10 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sound_modem/app.dart';
 import 'package:sound_modem/audio/audio_adapter.dart';
+import 'package:sound_modem/protocol/transfer.dart' show maxTransferBytes;
+import 'package:sound_modem/screens/send_screen.dart';
+import 'package:sound_modem/theme/app_theme.dart';
 
 void main() {
   testWidgets('Home opens Send, Receive, and Text Chat', (tester) async {
@@ -250,6 +254,39 @@ void main() {
       expect(find.text('MICROPHONE IDLE'), findsOneWidget);
     },
   );
+
+  testWidgets('Send file picker accepts 100 KB and rejects larger files', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final selectedFiles = <PlatformFile>[
+      PlatformFile(name: 'boundary.bin', size: maxTransferBytes),
+      PlatformFile(name: 'too-large.bin', size: maxTransferBytes + 1),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SoundModemTheme.build(SoundTheme.phosphor),
+        home: SendScreen(pickFile: () async => selectedFiles.removeAt(0)),
+      ),
+    );
+
+    await tester.tap(find.text('FILE'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CHOOSE A FILE'));
+    await tester.pumpAndSettle();
+    expect(find.text('boundary.bin'), findsOneWidget);
+    expect(find.text('100.0 KB'), findsOneWidget);
+    expect(find.text('102400 B'), findsOneWidget);
+
+    await tester.tap(find.text('CHOOSE A DIFFERENT FILE'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('too-large.bin is 102401 B'), findsOneWidget);
+    expect(find.text('boundary.bin'), findsNothing);
+    expect(find.text('0 B'), findsOneWidget);
+  });
 }
 
 Future<_FakeAudioAdapter> _pumpApp(WidgetTester tester) async {

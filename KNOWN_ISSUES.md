@@ -12,6 +12,6 @@
   the SRS 50 MB package-size target. ABI-specific release APKs are 15.3–20.2 MB.
   Installed size is not measured; confirm it on-device before making an
   installed-size claim.
-- **Later milestone work remains:** file picking/saving, an end-to-end live
+- **Later milestone work remains:** received-file saving, an end-to-end live
   transfer dashboard, persistent history, chat transport, background audio,
   notifications, and full interruption handling are not implemented yet.

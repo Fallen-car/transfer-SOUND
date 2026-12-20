@@ -20,6 +20,9 @@ calibration, and raw microphone monitoring can be tested.
 6. Attempt to leave Receive while listening. Confirm capture stops before the
    screen closes.
 7. Verify Send remains unavailable and no transfer is reported as successful.
+8. In **Send**, confirm the native picker accepts a 100 KiB file and rejects
+   any file larger than 102,400 bytes. Confirm text is limited to 4 KiB and the
+   estimate is labeled as a target-rate estimate, not measured throughput.
 
 ## Android 8.0+
 

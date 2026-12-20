@@ -1,8 +1,12 @@
 import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:sound_modem/protocol/transfer.dart' show maxTransferBytes;
 import 'package:sound_modem/theme/app_theme.dart';
+
+enum _SendContentKind { text, file }
 
 enum TransferMode {
   safe('Safe', 200),
@@ -16,7 +20,9 @@ enum TransferMode {
 }
 
 class SendScreen extends StatefulWidget {
-  const SendScreen({super.key});
+  const SendScreen({this.pickFile, super.key});
+
+  final Future<PlatformFile?> Function()? pickFile;
 
   @override
   State<SendScreen> createState() => _SendScreenState();
@@ -25,18 +31,66 @@ class SendScreen extends StatefulWidget {
 class _SendScreenState extends State<SendScreen> {
   static const _textByteLimit = 4 * 1024;
   final _messageController = TextEditingController();
+  _SendContentKind _contentKind = _SendContentKind.text;
+  PlatformFile? _selectedFile;
+  String? _fileError;
   TransferMode _mode = TransferMode.normal;
 
   int get _messageBytes => utf8.encode(_messageController.text).length;
 
+  int get _payloadBytes => switch (_contentKind) {
+    _SendContentKind.text => _messageBytes,
+    _SendContentKind.file => _selectedFile?.size ?? 0,
+  };
+
   String get _timeEstimate {
-    if (_messageBytes == 0) return '—';
-    final seconds = (_messageBytes * 8 / _mode.estimatedBitsPerSecond).ceil();
+    if (_payloadBytes == 0) return '—';
+    final seconds = (_payloadBytes * 8 / _mode.estimatedBitsPerSecond).ceil();
     if (seconds < 60) return '~$seconds sec';
     final minutes = seconds ~/ 60;
     final remainder = seconds % 60;
     return remainder == 0 ? '~$minutes min' : '~$minutes min ${remainder}s';
   }
+
+  Future<void> _selectFile() async {
+    setState(() => _fileError = null);
+    try {
+      final picker = widget.pickFile;
+      final file = picker == null
+          ? await _pickFileFromSystem()
+          : await picker();
+      if (!mounted || file == null) return;
+      if (file.size > maxTransferBytes) {
+        setState(() {
+          _selectedFile = null;
+          _fileError =
+              '${file.name} is ${file.size} B. The limit is '
+              '$maxTransferBytes B.';
+        });
+        return;
+      }
+      setState(() {
+        _selectedFile = file;
+        _fileError = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _fileError = 'Could not select file: $error');
+    }
+  }
+
+  Future<PlatformFile?> _pickFileFromSystem() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.any,
+      allowMultiple: false,
+      withData: false,
+      withReadStream: true,
+    );
+    if (result == null || result.files.isEmpty) return null;
+    return result.files.single;
+  }
+
+  String _formatBytes(int bytes) =>
+      bytes >= 1024 ? '${(bytes / 1024).toStringAsFixed(1)} KB' : '$bytes B';
 
   @override
   void dispose() {
@@ -79,37 +133,134 @@ class _SendScreenState extends State<SendScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Text is limited to 4 KB. File transfer will be available with the audio link.',
+                      'Prepare text up to 4 KB or choose a file up to 100 KB. Live transfer is not connected yet.',
                       style: Theme.of(
                         context,
                       ).textTheme.bodyMedium?.copyWith(color: colors.secondary),
                     ),
                     const SizedBox(height: 22),
-                    TextField(
-                      key: const ValueKey<String>('send-message'),
-                      controller: _messageController,
-                      maxLines: 6,
-                      minLines: 4,
-                      inputFormatters: [
-                        _Utf8ByteLimitFormatter(_textByteLimit),
+                    SegmentedButton<_SendContentKind>(
+                      segments: const [
+                        ButtonSegment(
+                          value: _SendContentKind.text,
+                          label: Text('TEXT'),
+                          icon: Icon(Icons.notes),
+                        ),
+                        ButtonSegment(
+                          value: _SendContentKind.file,
+                          label: Text('FILE'),
+                          icon: Icon(Icons.attach_file),
+                        ),
                       ],
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Message',
-                        hintText: 'Type or paste up to 4 KB of text',
-                        alignLabelWithHint: true,
-                      ),
+                      selected: {_contentKind},
+                      onSelectionChanged: (selection) => setState(() {
+                        _contentKind = selection.first;
+                        _fileError = null;
+                      }),
                     ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        '$_messageBytes / $_textByteLimit bytes',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.secondary,
-                          fontFamily: 'monospace',
+                    const SizedBox(height: 14),
+                    if (_contentKind == _SendContentKind.text) ...[
+                      TextField(
+                        key: const ValueKey<String>('send-message'),
+                        controller: _messageController,
+                        maxLines: 6,
+                        minLines: 4,
+                        inputFormatters: [
+                          _Utf8ByteLimitFormatter(_textByteLimit),
+                        ],
+                        onChanged: (_) => setState(() {}),
+                        decoration: const InputDecoration(
+                          labelText: 'Message',
+                          hintText: 'Type or paste up to 4 KB of text',
+                          alignLabelWithHint: true,
                         ),
                       ),
-                    ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          '$_messageBytes / $_textByteLimit bytes',
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: colors.secondary,
+                                fontFamily: 'monospace',
+                              ),
+                        ),
+                      ),
+                    ] else ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _selectFile,
+                          icon: const Icon(Icons.folder_open_outlined),
+                          label: Text(
+                            _selectedFile == null
+                                ? 'CHOOSE A FILE'
+                                : 'CHOOSE A DIFFERENT FILE',
+                          ),
+                        ),
+                      ),
+                      if (_selectedFile case final file?) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: colors.surface,
+                            border: Border.all(color: colors.outline),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.insert_drive_file,
+                                color: colors.accent,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      file.name,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.titleSmall,
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      _formatBytes(file.size),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(color: colors.secondary),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Remove selected file',
+                                onPressed: () =>
+                                    setState(() => _selectedFile = null),
+                                icon: const Icon(Icons.close),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (_fileError case final error?) ...[
+                        const SizedBox(height: 8),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            error,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ],
                     const SizedBox(height: 22),
                     Text(
                       'TRANSFER MODE',
@@ -135,7 +286,7 @@ class _SendScreenState extends State<SendScreen> {
                     const SizedBox(height: 18),
                     _EstimatePanel(
                       colors: colors,
-                      bytes: _messageBytes,
+                      bytes: _payloadBytes,
                       estimate: _timeEstimate,
                       mode: _mode,
                     ),
@@ -147,6 +298,14 @@ class _SendScreenState extends State<SendScreen> {
                       label: const Text('AUDIO LINK NOT READY'),
                     ),
                     const SizedBox(height: 10),
+                    Text(
+                      'Check speaker volume and use the Settings test tone before a transfer. Keep the volume comfortable.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colors.secondary,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Text(
                       'The estimate uses the SRS target rate and payload size only. Actual speed and overhead are not measured yet.',
                       style: Theme.of(

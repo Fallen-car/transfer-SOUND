@@ -11,7 +11,8 @@ The Flutter foundation, audible-band MFSK/protocol core, reliable-transfer
 state machine, deterministic simulation, and cross-platform audio I/O adapter
 are implemented and tested. Settings can test/calibrate audio and Receive can
 show live microphone levels, but the demodulator is not connected, so the app
-does not yet transfer data. See [STATUS.md](./STATUS.md)
+does not yet transfer data. Send can prepare text and select files up to the
+100 KiB limit, but does not transmit them. See [STATUS.md](./STATUS.md)
 for milestone progress and verified results, [PROTOCOL.md](./docs/PROTOCOL.md)
 for the current wire format, and
 [SIMULATED_CHANNEL_REPORT.md](./docs/SIMULATED_CHANNEL_REPORT.md) for simulation
