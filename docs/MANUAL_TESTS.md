@@ -70,4 +70,5 @@ real-world throughput.
    transfer from Send. Confirm retries and failure/cancel states are accurate
    and no incomplete file is reported as successful.
 4. Record device/OS versions, mode, distance, room conditions, elapsed time,
-   payload goodput, packet/error metrics, and whether the checksum matched.
+   payload goodput, estimated SNR, packet/error metrics, and whether the
+   checksum matched. Treat the displayed SNR as an uncalibrated estimate.

@@ -206,6 +206,7 @@ class MfsKModem {
     }
     var dataStart = syncStart + _training.length * samplesPerSymbol;
     final decoded = List<int>.filled(expectedByteLength, 0);
+    final symbolSnrEstimates = <double>[];
     var decodedSymbols = 0;
     while (decodedSymbols < dataSymbolCount) {
       final blockLength = math.min(
@@ -214,20 +215,25 @@ class MfsKModem {
       );
       for (var blockIndex = 0; blockIndex < blockLength; blockIndex++) {
         final symbolIndex = decodedSymbols + blockIndex;
-        final symbol = _detectTone(
+        final symbolStart = dataStart + blockIndex * samplesPerSymbol;
+        final powers = _tonePowers(
           samples,
-          dataStart + blockIndex * samplesPerSymbol,
+          symbolStart,
           samplesPerSymbol,
           mode.toneFrequenciesHz,
           sampleRate,
         );
+        final symbol = _strongestTone(powers);
         if (symbol < 0) {
           throw FormatException(
             'No valid MFSK tone detected at symbol $symbolIndex, '
-            'sample ${dataStart + blockIndex * samplesPerSymbol} '
+            'sample $symbolStart '
             'of ${samples.length}',
           );
         }
+        symbolSnrEstimates.add(
+          _estimateSnrDb(powers, symbol, samplesPerSymbol),
+        );
         for (var bit = 0; bit < MfsKMode.bitsPerSymbol; bit++) {
           final bitIndex = symbolIndex * MfsKMode.bitsPerSymbol + bit;
           if (bitIndex >= expectedByteLength * 8) break;
@@ -252,6 +258,10 @@ class MfsKModem {
       bytes: decoded,
       trainingStartSample: syncStart,
       samplesConsumed: dataStart,
+      estimatedSnrDb: symbolSnrEstimates.isEmpty
+          ? null
+          : symbolSnrEstimates.reduce((sum, value) => sum + value) /
+                symbolSnrEstimates.length,
     );
   }
 
@@ -391,6 +401,10 @@ class MfsKModem {
   ) {
     if (start < 0 || start + length > samples.length) return -1;
     final powers = _tonePowers(samples, start, length, frequencies, sampleRate);
+    return _strongestTone(powers);
+  }
+
+  static int _strongestTone(List<double> powers) {
     var bestTone = -1;
     var bestPower = 0.0;
     for (var tone = 0; tone < powers.length; tone++) {
@@ -401,6 +415,26 @@ class MfsKModem {
       }
     }
     return bestTone;
+  }
+
+  static double _estimateSnrDb(
+    List<double> powers,
+    int selectedTone,
+    int samplesPerSymbol,
+  ) {
+    var noisePower = 0.0;
+    for (var tone = 0; tone < powers.length; tone++) {
+      if (tone != selectedTone) noisePower += powers[tone];
+    }
+    noisePower /= math.max(1, powers.length - 1);
+    final signalPower = math.max(0, powers[selectedTone] - noisePower);
+    if (signalPower == 0) return -30;
+    if (noisePower == 0) return 60;
+    final processingGainDb = 10 * math.log(samplesPerSymbol / 2) / math.ln10;
+    return (10 * math.log(signalPower / noisePower) / math.ln10 -
+            processingGainDb)
+        .clamp(-30.0, 60.0)
+        .toDouble();
   }
 
   static List<double> _tonePowers(
@@ -491,9 +525,11 @@ class MfsKDecodeResult {
     required List<int> bytes,
     required this.trainingStartSample,
     required this.samplesConsumed,
+    required this.estimatedSnrDb,
   }) : bytes = List<int>.unmodifiable(bytes);
 
   final List<int> bytes;
   final int trainingStartSample;
   final int samplesConsumed;
+  final double? estimatedSnrDb;
 }

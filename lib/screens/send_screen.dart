@@ -62,6 +62,7 @@ class _SendScreenState extends State<SendScreen> {
   int _lastProgressBytes = 0;
   int _linkRejectedPackets = 0;
   int _linkCorrectedSymbols = 0;
+  double? _linkEstimatedSnrDb;
   int _lastProgressAcknowledged = 0;
   int _lastProgressFailures = 0;
   int _lastProgressTimeouts = 0;
@@ -198,6 +199,7 @@ class _SendScreenState extends State<SendScreen> {
       _historyWarning = null;
       _linkRejectedPackets = 0;
       _linkCorrectedSymbols = 0;
+      _linkEstimatedSnrDb = null;
       _currentSpeedBitsPerSecond = 0;
       _lastProgressAt = Duration.zero;
       _lastProgressBytes = 0;
@@ -357,6 +359,7 @@ class _SendScreenState extends State<SendScreen> {
   void _syncLinkEvents(AudioTransferLink link) {
     _linkRejectedPackets = link.rejectedPackets;
     _linkCorrectedSymbols = link.correctedSymbols;
+    _linkEstimatedSnrDb = link.estimatedSnrDb;
     if (_linkRejectedPackets > _lastLoggedRejectedPackets) {
       _eventLog.add(
         TransferLogEntry(
@@ -663,6 +666,7 @@ class _SendScreenState extends State<SendScreen> {
                           averageSpeed: _averageSpeedBitsPerSecond,
                           rejectedPackets: _linkRejectedPackets,
                           correctedSymbols: _linkCorrectedSymbols,
+                          estimatedSnrDb: _linkEstimatedSnrDb,
                           events: _eventLog,
                         ),
                       ],
@@ -741,6 +745,7 @@ class _TransferProgressPanel extends StatelessWidget {
     required this.averageSpeed,
     required this.rejectedPackets,
     required this.correctedSymbols,
+    required this.estimatedSnrDb,
     required this.events,
   });
 
@@ -752,6 +757,7 @@ class _TransferProgressPanel extends StatelessWidget {
   final double averageSpeed;
   final int rejectedPackets;
   final int correctedSymbols;
+  final double? estimatedSnrDb;
   final List<TransferLogEntry> events;
 
   @override
@@ -882,11 +888,17 @@ class _TransferProgressPanel extends StatelessWidget {
                 label: 'RS CORRECTED SYMBOLS',
                 value: '$correctedSymbols',
               ),
+              _TransferReadout(
+                label: 'EST. SNR',
+                value: estimatedSnrDb == null
+                    ? '—'
+                    : '${estimatedSnrDb!.toStringAsFixed(1)} dB',
+              ),
             ],
           ),
           const SizedBox(height: 12),
           Text(
-            'SNR, BER, and a calibrated noise-floor estimate are not yet instrumented.',
+            'SNR is estimated from decoded tone bins; BER and calibrated noise floor are not measured.',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: colors.secondary),

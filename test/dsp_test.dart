@@ -102,6 +102,32 @@ void main() {
     }
   });
 
+  test('MFSK estimates channel SNR across modem modes and noise levels', () {
+    final payload = List<int>.generate(48, (index) => (index * 29 + 7) & 0xFF);
+    for (final targetSnrDb in [5.0, 15.0, 24.0]) {
+      for (final mode in MfsKMode.values) {
+        final waveform = modem.modulate(payload, mode, amplitude: 0.6);
+        final channel = AcousticChannel.apply(
+          waveform,
+          snrDb: targetSnrDb,
+          randomSeed: 137 + mode.index + targetSnrDb.toInt(),
+        );
+        final result = modem.demodulateDetailed(
+          channel,
+          mode,
+          expectedByteLength: payload.length,
+        );
+
+        expect(result.bytes, payload, reason: mode.name);
+        expect(
+          result.estimatedSnrDb,
+          closeTo(targetSnrDb, 6),
+          reason: '${mode.name} at $targetSnrDb dB: ${result.estimatedSnrDb}',
+        );
+      }
+    }
+  });
+
   test(
     'Preamble search handles offset, volume change, echo, noise, and drift',
     () {

@@ -269,3 +269,17 @@ in favor of offline operation, transfer integrity, and small dependencies.
   channel-quality metrics exist. Persistent logs add retention/privacy scope;
   the dashboard can expose directly observed events now without inventing
   unmeasured channel quality.
+
+## D-023: Estimate SNR from decoded MFSK tone bins
+
+- **Decision:** Estimate packet SNR as selected-tone power minus average
+  off-tone power, adjusted for symbol-window processing gain. Average the
+  packet estimates for the current link and label them as estimates; do not
+  present them as calibrated noise-floor measurements.
+- **Why:** The modem has direct access to per-tone energy during demodulation.
+  The estimate remained within 6 dB of synthetic white-noise SNRs at 5, 15,
+  and 24 dB across Safe, Normal, and Fast modes, without adding UI-isolate DSP.
+- **Alternatives:** Infer SNR from microphone RMS level or report the
+  simulator's configured SNR as if measured by the receiver. Neither measures
+  the receiver's tone discrimination, and the simulator value is not available
+  to the production app. Real acoustic accuracy remains to be validated.

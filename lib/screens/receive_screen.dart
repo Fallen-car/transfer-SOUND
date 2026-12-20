@@ -652,6 +652,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                           mode: _receivedMode,
                           rejectedPackets: _activeLink?.rejectedPackets ?? 0,
                           correctedSymbols: _activeLink?.correctedSymbols ?? 0,
+                          estimatedSnrDb: _activeLink?.estimatedSnrDb,
                         ),
                         if (_receiver.receipt case final receipt?) ...[
                           const SizedBox(height: 12),
@@ -735,12 +736,14 @@ class _ReceiveTransferPanel extends StatelessWidget {
     required this.mode,
     required this.rejectedPackets,
     required this.correctedSymbols,
+    required this.estimatedSnrDb,
   });
 
   final protocol.TransferReceiver receiver;
   final MfsKMode? mode;
   final int rejectedPackets;
   final int correctedSymbols;
+  final double? estimatedSnrDb;
 
   @override
   Widget build(BuildContext context) {
@@ -835,6 +838,12 @@ class _ReceiveTransferPanel extends StatelessWidget {
                 value: '${metadata.originalSize} bytes',
               ),
               _ReceiveMetric(label: 'MODE', value: modeLabel),
+              _ReceiveMetric(
+                label: 'EST. SNR',
+                value: estimatedSnrDb == null
+                    ? '—'
+                    : '${estimatedSnrDb!.toStringAsFixed(1)} dB',
+              ),
               if (rejectedPackets > 0)
                 _ReceiveMetric(
                   label: 'REJECTED',
@@ -851,6 +860,13 @@ class _ReceiveTransferPanel extends StatelessWidget {
                   value: '${receiver.resentPackets} resent',
                 ),
             ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Tone-bin estimate; not a calibrated noise-floor measurement.',
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: colors.secondary),
           ),
         ],
       ),

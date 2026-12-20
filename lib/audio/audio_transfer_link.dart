@@ -72,12 +72,15 @@ class AudioTransferLink implements TransferLink {
   bool _disposed = false;
   int _rejectedPackets = 0;
   int _correctedSymbols = 0;
+  double? _estimatedSnrDb;
+  var _snrMeasurementCount = 0;
   String? _lastDecodeError;
 
   Stream<AudioLinkError> get errors => _errorController.stream;
   bool get isListening => _listening;
   int get rejectedPackets => _rejectedPackets;
   int get correctedSymbols => _correctedSymbols;
+  double? get estimatedSnrDb => _estimatedSnrDb;
   String? get lastDecodeError => _lastDecodeError;
 
   Duration get recommendedResponseTimeout => switch (_mode) {
@@ -260,6 +263,14 @@ class AudioTransferLink implements TransferLink {
       _spectrumHandler?.call(result.spectrumDbfs);
       for (final packet in result.packets) {
         _correctedSymbols += packet.correctedSymbols;
+        final packetSnr = packet.estimatedSnrDb;
+        if (packetSnr != null) {
+          _snrMeasurementCount++;
+          _estimatedSnrDb =
+              ((_estimatedSnrDb ?? 0) * (_snrMeasurementCount - 1) +
+                  packetSnr) /
+              _snrMeasurementCount;
+        }
         final frame = packet.frame;
         final handler = _onFrame;
         if (handler == null && _onPacket == null) {
