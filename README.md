@@ -7,10 +7,14 @@ GPT service or send data to a network.
 
 ## Current status
 
-The project scaffold and initial responsive UI are in progress. The send,
-receive, and chat screens currently explain that the acoustic transport is not
-connected; no transfer is performed yet. See [STATUS.md](./STATUS.md) for
-milestone progress and verified results.
+The Flutter foundation, audible-band MFSK/protocol core, reliable-transfer
+state machine, and deterministic simulation are implemented and tested. The
+send, receive, and chat screens still explain that live audio transport is not
+connected; the app UI does not yet transmit or receive. See [STATUS.md](./STATUS.md)
+for milestone progress and verified results, [PROTOCOL.md](./docs/PROTOCOL.md)
+for the current wire format, and
+[SIMULATED_CHANNEL_REPORT.md](./docs/SIMULATED_CHANNEL_REPORT.md) for simulation
+measurements and limitations.
 
 ## Requirements
 

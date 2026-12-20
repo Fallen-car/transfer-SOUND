@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-dart format --set-exit-if-changed lib test
+dart format --set-exit-if-changed lib test tool
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 flutter analyze --fatal-infos

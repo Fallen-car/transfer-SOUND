@@ -80,7 +80,8 @@ in favor of offline operation, transfer integrity, and small dependencies.
   Normal 900 bit/s, Fast 3,000 bit/s) for a payload-only estimate, and label it
   as approximate and unmeasured.
 - **Why:** This provides useful preparation feedback without inventing measured
-  throughput; protocol overhead and compression are not implemented yet.
+  throughput. The estimate remains payload-only and does not model measured
+  protocol overhead, retries, or compression.
 - **Alternatives:** Hide all estimates or claim actual speed values. The former
   loses useful feedback, while the latter is unsupported by measurements.
 
@@ -96,3 +97,14 @@ in favor of offline operation, transfer integrity, and small dependencies.
 - **Alternatives:** Begin with more complex modulation, native DSP, or no
   forward-error correction. Those add implementation risk before profiling or
   measurements show a need.
+
+## D-010: Reliable transfer defaults
+
+- **Decision:** Use 4,088-byte data chunks, CRC-32/IEEE over the original
+  uncompressed payload, three ACK retries, and three repeated Safe-mode copies
+  when the return channel is unavailable. Step down after two unacknowledged
+  attempts and step up after ten consecutive acknowledged packets.
+- **Why:** These bounded defaults fit the frame payload, remain below the fixed
+  100 KiB transfer cap, and make the unconfirmed one-way outcome explicit.
+- **Alternatives:** Treat an unacknowledged send as success, or use unbounded
+  retries. Both could mislead users or leave a session stuck indefinitely.
