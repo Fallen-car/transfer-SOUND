@@ -63,7 +63,7 @@ acoustic transfer has been performed.
 
 - M1 is complete and tagged `m1`.
 - M2 is complete, passed the project quality gates, and is tagged `m2`.
-- M3 is complete and passed the project quality gates; tag `m3` is pending.
+- M3 is complete, passed the project quality gates, and is tagged `m3`.
 - M4 is active: evaluate a shared low-latency audio path and platform adapters.
 - M5 UI has only its initial shell and setup previews; the transfer dashboard,
   history persistence, files, and functional send/receive remain unfinished.
