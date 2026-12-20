@@ -78,6 +78,10 @@ connected to the UI and no acoustic data transfer has been performed.
   transfer remains disabled. Dashboard, file saving, and history persistence
   remain unfinished. The Windows file chooser was opened and cancelled without
   selecting a user file; the Send screen was visually checked at 1264 x 712.
+- Added a pure-Dart audio packet envelope: Safe-mode length/mode header, CRC-16,
+  RS-protected MFSK body, and explicit silent guards. It passes synthetic
+  leading-silence/noise/echo/clock-drift tests; microphone stream framing,
+  real audio transfer, and airtime targets are still unverified.
 
 ### Next
 
@@ -104,7 +108,8 @@ connected to the UI and no acoustic data transfer has been performed.
 | `flutter analyze --fatal-infos` | Pass; no issues |
 | `flutter test` | Pass; all 35 tests (widget, protocol, DSP, simulation, transfer) |
 | `flutter test` (after M4) | Pass; all 41 tests |
-| `flutter test` (after M5 UI work) | Pass; 45 tests, including microphone denial, capture start/stop, test tone, calibration UI, and the 100 KiB file-size boundary |
+| `flutter test` (after M5 UI work) | Pass; 49 tests, including microphone denial, capture start/stop, test tone, calibration UI, file-size boundary, and audio packet framing |
+| `flutter test test\\audio_packet_test.dart` | Pass; four envelope tests, including noisy simulated-channel recovery and a multi-codeword transfer chunk |
 | `flutter build windows --debug` (after M4) | Pass |
 | `flutter build apk --debug` (after M4) | Pass |
 | `flutter build apk --release` | Pass; universal APK 53.1 MiB (installed size not measured; exceeds the SRS 50 MB package-size target) |

@@ -23,6 +23,35 @@ Frame types: `HELLO` (1), `ACK` (2), `NACK` (3), `METADATA` (4), `DATA` (5),
 rejected. The M2 Reed-Solomon RS(255,223) code is applied by the audio pipeline
 around frame bytes; it is not part of this in-memory M3 link.
 
+## Audio packet envelope (implementation prototype)
+
+The pure-Dart `AudioPacketCodec` wraps one protocol frame in two audible MFSK
+bursts. It is tested against generated noisy samples, but is not yet connected
+to the microphone stream or `TransferLink`.
+
+The first burst always uses Safe MFSK and carries an 8-byte control header:
+
+| Field | Size | Description |
+| --- | ---: | --- |
+| Marker | 2 bytes | ASCII `SM` (`0x53 0x4D`) |
+| Envelope version | 1 byte | `1` |
+| Body mode | 1 byte | MFSK mode index: Safe `0`, Normal `1`, Fast `2` |
+| Frame length | 2 bytes | Uncoded `SoundFrame` size, 10–4,106 bytes |
+| CRC-16 | 2 bytes | CRC-16/CCITT over the preceding six bytes |
+
+A 300 ms silent guard separates the header and body; another 300 ms guard ends
+the packet. The body is the `SoundFrame` bytes encoded with RS(255,223), then
+modulated in the mode declared by the header. The receiver uses the declared
+frame length to determine the RS codeword count, decodes the body, and finally
+validates the protocol frame's CRC-16. A damaged or unrecognized header/frame
+is rejected, not reported as received.
+
+The body preamble search begins 100 ms before its nominal location to tolerate
+sample-clock drift between bursts. The margin is not a substitute for
+continuous-stream framing, timing recovery, or device testing. In particular,
+the separate Safe-mode header adds substantial airtime and its real-world
+reliability and impact on the SRS throughput targets have not been measured.
+
 ## Transfer handshake and controls
 
 - `HELLO` sequence 0 carries a 4-byte session ID.

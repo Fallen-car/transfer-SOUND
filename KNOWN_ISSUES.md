@@ -3,8 +3,9 @@
 - **No hardware verification:** microphone capture, speaker playback, runtime
   permission prompts, device switching, calibration accuracy, acoustic
   throughput, and real transfer integrity have not been tested on physical
-  devices. Receive can monitor raw microphone levels, but audio demodulation is
-  not connected to it or to Send.
+  devices. Receive can monitor raw microphone levels, and the packet envelope
+  passes generated-sample tests, but streaming demodulation and a live audio
+  `TransferLink` are not connected to it or to Send.
 - **Linux unverified:** this project has not been built or run on Linux. With
   the selected `record` Linux backend, capture may require the PulseAudio /
   PipeWire utilities `parecord`, `pactl`, and `ffmpeg`.

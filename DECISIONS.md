@@ -166,3 +166,19 @@ in favor of offline operation, transfer integrity, and small dependencies.
   Eager reads can cause unnecessary memory use; custom pickers duplicate
   platform behavior. Transfer remains disabled until the acoustic link is
   integrated.
+
+## D-015: Make audio packets explicitly length-delimited
+
+- **Decision:** Prefix each RS-protected protocol frame with an 8-byte
+  CRC-16-protected header sent in Safe MFSK. The header declares the body mode
+  and uncoded frame length; 300 ms silent guards separate the two bursts and
+  end the packet.
+- **Why:** The modem demodulator needs an expected byte length, while the
+  protocol frame length is not readable until after Reed-Solomon decoding.
+  Declaring its uncoded size first lets the receiver calculate the codeword
+  count without guessing, and the header CRC rejects corrupted lengths.
+- **Alternatives:** Guess every possible body length or infer it from audio
+  duration. Both require repeated demodulation and are more sensitive to noise,
+  leading silence, and clock drift. The two-burst envelope is a testable
+  integration step; it is not yet a streaming `TransferLink` or hardware
+  validation.
