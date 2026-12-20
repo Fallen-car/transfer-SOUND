@@ -1,0 +1,62 @@
+# Manual Device Test Checklist
+
+These checks require physical hardware. None have been completed in this
+environment. Current app builds do not yet transfer data; only audio output,
+calibration, and raw microphone monitoring can be tested.
+
+## Windows 10/11
+
+1. Build and launch with `flutter run -d windows`.
+2. Open **Settings** and play the test tone. Confirm it comes from the selected
+   speaker and that changing the volume slider changes its loudness.
+3. Use **Allow & Refresh Microphones**. Confirm the OS microphone privacy
+   controls permit access and that available input devices appear.
+4. Put the speaker near the microphone, select the intended devices, and run
+   **Calibrate**. Confirm a dBFS result appears. Repeat with the speaker muted;
+   the measured tone level should fall substantially.
+5. Open **Receive**, choose **Start Listening**, and verify the OS microphone
+   indicator appears, the waveform/input meter responds to sound, and **Stop
+   Listening** removes the active indicator.
+6. Attempt to leave Receive while listening. Confirm capture stops before the
+   screen closes.
+7. Verify Send remains unavailable and no transfer is reported as successful.
+
+## Android 8.0+
+
+1. Install the release APK matching the device ABI from
+   `build/app/outputs/flutter-apk/` (or install a debug APK).
+2. Verify the app does not request network access. Open **Settings** and play
+   the test tone.
+3. Start **Calibrate** and grant microphone access only when Android prompts.
+   Confirm calibration displays a dBFS result; deny permission once and verify
+   the app explains that access is needed without showing a successful result.
+4. Start and stop **Receive**. Confirm the Android privacy indicator is active
+   only while listening and that the live input level changes in response to
+   sound.
+5. Repeat with wired/Bluetooth audio devices if available, then disconnect
+   them while idle and while listening. Record any capture/playback errors.
+6. Verify Send does not claim delivery and no captured audio is saved.
+
+## Linux (Ubuntu 22.04 or equivalent)
+
+1. Build and run on a Linux host with Flutter desktop dependencies installed.
+   Install the PulseAudio/PipeWire utilities `parecord`, `pactl`, and `ffmpeg`
+   required by the selected recorder backend.
+2. Repeat the Windows device, tone, calibration, and receive checks above.
+3. Record the distribution, audio server, selected devices, and any startup,
+   latency, or device-switching errors.
+
+## Acoustic transfer acceptance (blocked until end-to-end integration)
+
+After live modulation/demodulation is connected:
+
+1. Place two devices about one metre apart in a quiet room. Transfer 1 KiB of
+   text in Normal mode in each direction and compare exact UTF-8 bytes.
+2. Transfer a 50 KiB file across each supported platform pair. Compare the
+   received file byte-for-byte and confirm the final checksum before success is
+   shown.
+3. Repeat with conversation-level background noise, a deliberate packet loss,
+   and a user cancellation. Confirm retries and failure/cancel states are
+   accurate and no incomplete file is reported as successful.
+4. Record device/OS versions, mode, distance, room conditions, elapsed time,
+   payload goodput, packet/error metrics, and whether the checksum matched.

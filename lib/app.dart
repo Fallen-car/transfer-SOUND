@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:sound_modem/audio/audio_adapter.dart';
 import 'package:sound_modem/screens/chat_screen.dart';
 import 'package:sound_modem/screens/history_screen.dart';
 import 'package:sound_modem/screens/home_screen.dart';
@@ -8,7 +11,9 @@ import 'package:sound_modem/screens/settings_screen.dart';
 import 'package:sound_modem/theme/app_theme.dart';
 
 class SoundModemApp extends StatefulWidget {
-  const SoundModemApp({super.key});
+  const SoundModemApp({this.audioAdapter, super.key});
+
+  final AudioAdapter? audioAdapter;
 
   @override
   State<SoundModemApp> createState() => _SoundModemAppState();
@@ -16,6 +21,14 @@ class SoundModemApp extends StatefulWidget {
 
 class _SoundModemAppState extends State<SoundModemApp> {
   SoundTheme _soundTheme = SoundTheme.phosphor;
+  late final AudioAdapter _audioAdapter =
+      widget.audioAdapter ?? PlatformAudioAdapter();
+
+  @override
+  void dispose() {
+    unawaited(_audioAdapter.dispose());
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +37,7 @@ class _SoundModemAppState extends State<SoundModemApp> {
       debugShowCheckedModeBanner: false,
       theme: SoundModemTheme.build(_soundTheme),
       home: SoundModemShell(
+        audio: _audioAdapter,
         theme: _soundTheme,
         onThemeChanged: (theme) => setState(() => _soundTheme = theme),
       ),
@@ -33,11 +47,13 @@ class _SoundModemAppState extends State<SoundModemApp> {
 
 class SoundModemShell extends StatefulWidget {
   const SoundModemShell({
+    required this.audio,
     required this.theme,
     required this.onThemeChanged,
     super.key,
   });
 
+  final AudioAdapter audio;
   final SoundTheme theme;
   final ValueChanged<SoundTheme> onThemeChanged;
 
@@ -70,11 +86,12 @@ class _SoundModemShellState extends State<SoundModemShell> {
     final pages = <Widget>[
       HomeScreen(
         onSend: () => _openFlow(const SendScreen()),
-        onReceive: () => _openFlow(const ReceiveScreen()),
+        onReceive: () => _openFlow(ReceiveScreen(audio: widget.audio)),
         onChat: () => _openFlow(const ChatScreen()),
       ),
       const HistoryScreen(),
       SettingsScreen(
+        audio: widget.audio,
         selectedTheme: widget.theme,
         onThemeChanged: widget.onThemeChanged,
       ),

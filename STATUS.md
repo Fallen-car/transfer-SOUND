@@ -8,9 +8,9 @@ The project has a Flutter app scaffold, an adaptive old-school terminal UI, and
 tested pure-Dart modem and reliable-transfer cores. The deterministic acoustic
 channel passed 100/100 Normal-mode packet trials at 15 dB SNR, and the frame-level
 transfer simulator verified an exact 102,400-byte two-way transfer with retries.
-These are software simulation results only. Send/receive/chat screens remain
-honest setup previews: live audio transport is not implemented and no real
-acoustic transfer has been performed.
+These are software simulation results only. Settings and Receive expose real
+audio-device controls and a live microphone monitor, but modulation is not
+connected to the UI and no acoustic data transfer has been performed.
 
 ## Plan and milestone tracking
 
@@ -20,7 +20,7 @@ acoustic transfer has been performed.
 | M2 Core modem | Pure-Dart protocol/DSP, CRC, framing, FEC, modulation, noisy-channel simulation | Complete | Formatter/analyzer, 26 tests, reproducible SNR/BER report |
 | M3 Reliable transfer | Handshake, metadata, ACK/NACK, retries, modes, cancellation, checksum verification | Complete | 35 tests; exact-byte 102,400-byte transfer and one-way loss recovery |
 | M4 Audio I/O | Capture/playback adapters, permissions, device and calibration flows | Complete (hardware validation pending) | Windows debug and Android debug/release builds; merged Android permissions; PCM/calibration tests |
-| M5 UI | Send/receive/dashboard/result/history/settings, accessible retro UI and visualizations | In progress (M1 shell only) | Widget tests, responsive checks, all dashboard fields represented |
+| M5 UI | Send/receive/dashboard/result/history/settings, accessible retro UI and visualizations | In progress | Audio settings and live mic monitor implemented; dashboard, file selection, persistence, and transfer screens remain |
 | M6 Chat | Half-duplex session, queue, message states, history | Not started | State-machine and widget tests |
 | M7 Notifications/background | Platform notifications, Android foreground audio service, desktop tray | Not started | Package/platform verification and platform-specific checks |
 | M8 Hardening | Interruptions, privacy, accessibility, performance/resource checks | Not started | Automated checks plus explicit manual gaps |
@@ -56,9 +56,9 @@ acoustic transfer has been performed.
 - Added CI workflow and local `tool/ci.ps1` verification script.
 - Removed the Flutter template's debug/profile INTERNET permissions. The merged
   Android debug manifest contains no INTERNET permission.
-- Ran the Windows app and visually inspected the home and send screens at
-  1280 x 720. Compact layouts were checked in widget tests; no Android screen
-  capture is possible without a connected device/emulator.
+- Ran the Windows app and visually inspected the home, settings, and receive
+  screens at 1264 x 712. Compact layouts were checked in widget tests; no
+  Android screen capture is possible without a connected device/emulator.
 
 ### In progress
 
@@ -70,15 +70,22 @@ acoustic transfer has been performed.
   microphone permission are implemented. Windows debug and Android debug,
   release, and ABI-split release builds pass. Real hardware and Linux operation
   remain unverified.
-- M5 UI has its initial shell and setup previews; the transfer dashboard,
-  history persistence, file selection, and functional send/receive remain
+- M5 is active: Settings exposes speaker selection, volume, test tone,
+  microphone device refresh, and calibration. Receive starts/stops microphone
+  capture on explicit user action and shows a live waveform/input level; it
+  clearly states that decoding and delivery are not connected. Dashboard,
+  history persistence, file selection, and actual send/receive remain
   unfinished.
 
 ### Next
 
-- Connect the audio adapter to the settings and receive workflows, while
-  keeping transfer success disabled until acoustic demodulation and checksum
-  verification are wired end to end.
+- Complete the M5 dashboard, file selection/save flow, and history using actual
+  transfer state only; no fabricated progress or success states.
+- Integrate modulation/demodulation with captured/playback samples and the M3
+  transfer state machine. Keep success disabled until final checksum
+  verification passes.
+- Continue with chat transport, notifications/background services, and
+  interruption/privacy hardening in M6–M8.
 - Keep transfer success gated on final checksum verification; do not present
   protocol simulation as a real acoustic transfer.
 
@@ -95,10 +102,13 @@ acoustic transfer has been performed.
 | `flutter analyze --fatal-infos` | Pass; no issues |
 | `flutter test` | Pass; all 35 tests (widget, protocol, DSP, simulation, transfer) |
 | `flutter test` (after M4) | Pass; all 41 tests |
+| `flutter test` (after M5 UI work) | Pass; 44 tests, including microphone permission denial, capture start/stop, test tone and calibration UI |
 | `flutter build windows --debug` (after M4) | Pass |
 | `flutter build apk --debug` (after M4) | Pass |
 | `flutter build apk --release` | Pass; universal APK 53.1 MiB (installed size not measured; exceeds the SRS 50 MB package-size target) |
 | `flutter build apk --release --split-per-abi` | Pass; armeabi-v7a 15.3 MB, arm64-v8a 18.5 MB, x86_64 20.2 MB |
+| `flutter build windows --debug` (after M5 audio UI) | Pass |
+| `flutter build apk --debug` (after M5 audio UI) | Pass |
 | Merged Android manifest `RECORD_AUDIO` | Present |
 | Merged Android manifest `INTERNET` | None found |
 | `flutter build linux --debug` | Not supported on this Windows host; command confirms Linux hosts are required |

@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sound_modem/app.dart';
+import 'package:sound_modem/audio/audio_adapter.dart';
 
 void main() {
   testWidgets('Home opens Send, Receive, and Text Chat', (tester) async {
@@ -9,7 +14,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const SoundModemApp());
+    await _pumpApp(tester);
 
     expect(find.text('Move data.\nBy sound.'), findsOneWidget);
     expect(find.text('AUDIO LINK NOT CONNECTED'), findsOneWidget);
@@ -43,7 +48,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const SoundModemApp());
+    await _pumpApp(tester);
     await tester.tap(find.text('SEND'));
     await tester.pumpAndSettle();
 
@@ -74,7 +79,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const SoundModemApp());
+    await _pumpApp(tester);
     await tester.tap(find.text('SEND'));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -108,7 +113,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const SoundModemApp());
+    final audio = await _pumpApp(tester);
     await tester.tap(find.text('History').last);
     await tester.pumpAndSettle();
     expect(find.text('No transfers yet'), findsOneWidget);
@@ -116,6 +121,7 @@ void main() {
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
     expect(find.text('Appearance'), findsOneWidget);
+    expect(find.text('DEVICE CHECK'), findsOneWidget);
 
     await tester.tap(find.text('Paper'));
     await tester.pumpAndSettle();
@@ -125,6 +131,7 @@ void main() {
       ).colorScheme.brightness,
       Brightness.light,
     );
+    expect(audio.isCapturing, isFalse);
   });
 
   testWidgets('Expanded layout uses a navigation rail', (tester) async {
@@ -133,9 +140,223 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const SoundModemApp());
+    await _pumpApp(tester);
 
     expect(find.byType(NavigationRail), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
   });
+
+  testWidgets('Receive starts and stops live microphone capture', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final audio = await _pumpApp(tester);
+
+    await tester.tap(find.text('RECEIVE'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('START LISTENING'));
+    await tester.pumpAndSettle();
+    expect(audio.isCapturing, isTrue);
+    expect(find.text('MICROPHONE ACTIVE'), findsOneWidget);
+
+    audio.emitSamples(
+      Float32List.fromList(
+        List<double>.generate(
+          480,
+          (index) => 0.2 * math.sin(2 * math.pi * index / 48),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('dBFS'), findsOneWidget);
+    expect(find.text('STOP LISTENING'), findsOneWidget);
+
+    final toggleButton = find.byKey(
+      const ValueKey<String>('receive-listening-toggle'),
+    );
+    await tester.ensureVisible(toggleButton);
+    final stopButton = tester.widget<FilledButton>(toggleButton);
+    expect(stopButton.onPressed, isNotNull);
+    await tester.tap(toggleButton);
+    await tester.pumpAndSettle();
+    expect(audio.stopCaptureCount, 1);
+    expect(audio.isCapturing, isFalse);
+    expect(find.text('MICROPHONE IDLE'), findsOneWidget);
+  });
+
+  testWidgets('Settings plays a test tone and reports calibration level', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final audio = await _pumpApp(tester);
+
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('PLAY TEST TONE'));
+    await tester.tap(find.text('PLAY TEST TONE'));
+    await tester.pumpAndSettle();
+    expect(audio.testToneCount, 1);
+    expect(audio.isCapturing, isFalse);
+
+    await tester.ensureVisible(find.text('CALIBRATE'));
+    await tester.tap(find.text('CALIBRATE'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pumpAndSettle();
+    expect(audio.testToneCount, 2);
+    expect(audio.startCaptureCount, 1);
+    expect(audio.stopCaptureCount, 1);
+    expect(audio.isCapturing, isFalse);
+    expect(audio.lastToneHadListener, isTrue);
+    expect(find.textContaining('Calibration failed'), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('calibration-result')),
+      findsOneWidget,
+    );
+    final result = tester.widget<Text>(
+      find.byKey(const ValueKey<String>('calibration-result')),
+    );
+    expect(result.data, contains('received at -23.0 dBFS'));
+  });
+
+  testWidgets(
+    'Receive reports denied microphone permission without listening',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final audio = await _pumpApp(tester);
+      audio.microphonePermissionGranted = false;
+
+      await tester.tap(find.text('RECEIVE'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('START LISTENING'));
+      await tester.pumpAndSettle();
+
+      expect(audio.isCapturing, isFalse);
+      expect(
+        find.textContaining('Microphone permission was denied'),
+        findsOneWidget,
+      );
+      expect(find.text('MICROPHONE IDLE'), findsOneWidget);
+    },
+  );
+}
+
+Future<_FakeAudioAdapter> _pumpApp(WidgetTester tester) async {
+  final audio = _FakeAudioAdapter();
+  await tester.pumpWidget(SoundModemApp(audioAdapter: audio));
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await audio.dispose();
+  });
+  return audio;
+}
+
+class _FakeAudioAdapter implements AudioAdapter {
+  StreamController<Float32List>? _controller;
+  bool _isCapturing = false;
+  bool _disposed = false;
+  int testToneCount = 0;
+  int startCaptureCount = 0;
+  int stopCaptureCount = 0;
+  bool lastToneHadListener = false;
+  bool microphonePermissionGranted = true;
+
+  @override
+  Stream<Float32List> get inputSamples =>
+      _controller?.stream ?? const Stream<Float32List>.empty();
+
+  @override
+  bool get isCapturing => _isCapturing;
+
+  void emitSamples(Float32List samples) => _controller!.add(samples);
+
+  @override
+  Future<void> changeInputDevice(String? inputDeviceId) async {}
+
+  @override
+  Future<void> changeOutputDevice(int? outputDeviceId) async {}
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    await stopCapture();
+  }
+
+  @override
+  Future<bool> hasMicrophonePermission() async => microphonePermissionGranted;
+
+  @override
+  Future<List<AudioInputDevice>> listInputDevices() async => const [
+    AudioInputDevice(id: 'mic-1', name: 'Built-in microphone'),
+  ];
+
+  @override
+  Future<List<AudioOutputDevice>> listOutputDevices() async => const [
+    AudioOutputDevice(id: 1, name: 'Default speaker', isDefault: true),
+  ];
+
+  @override
+  Future<void> playSamples(
+    Float32List samples, {
+    int sampleRate = 48000,
+  }) async {}
+
+  @override
+  Future<void> playTestTone({
+    int frequencyHz = 1000,
+    Duration duration = const Duration(milliseconds: 500),
+  }) async {
+    testToneCount++;
+    final sampleCount =
+        48000 * duration.inMicroseconds ~/ Duration.microsecondsPerSecond;
+    final controller = _controller;
+    if (controller != null && !controller.isClosed) {
+      lastToneHadListener = controller.hasListener;
+      controller.add(
+        Float32List.fromList([
+          for (var index = 0; index < sampleCount; index++)
+            0.1 * math.sin(2 * math.pi * frequencyHz * index / 48000),
+        ]),
+      );
+    }
+  }
+
+  @override
+  Future<void> setOutputVolume(double volume) async {}
+
+  @override
+  Future<void> startCapture({String? inputDeviceId}) async {
+    if (!microphonePermissionGranted) {
+      throw StateError('Microphone permission was denied');
+    }
+    startCaptureCount++;
+    _controller ??= StreamController<Float32List>.broadcast(sync: true);
+    _isCapturing = true;
+  }
+
+  @override
+  Future<void> stopCapture() async {
+    stopCaptureCount++;
+    _isCapturing = false;
+    final controller = _controller;
+    _controller = null;
+    if (controller != null && !controller.isClosed) {
+      await controller.close();
+    }
+  }
+
+  @override
+  Future<void> stopPlayback() async {}
 }

@@ -9,12 +9,15 @@ GPT service or send data to a network.
 
 The Flutter foundation, audible-band MFSK/protocol core, reliable-transfer
 state machine, deterministic simulation, and cross-platform audio I/O adapter
-are implemented and tested. The adapter is not yet connected to the send or
-receive flows, so the app does not yet transmit or receive. See [STATUS.md](./STATUS.md)
+are implemented and tested. Settings can test/calibrate audio and Receive can
+show live microphone levels, but the demodulator is not connected, so the app
+does not yet transfer data. See [STATUS.md](./STATUS.md)
 for milestone progress and verified results, [PROTOCOL.md](./docs/PROTOCOL.md)
 for the current wire format, and
 [SIMULATED_CHANNEL_REPORT.md](./docs/SIMULATED_CHANNEL_REPORT.md) for simulation
-measurements and limitations.
+measurements and limitations. Physical-device instructions and uncompleted
+checks are tracked in [MANUAL_TESTS.md](./docs/MANUAL_TESTS.md) and
+[KNOWN_ISSUES.md](./KNOWN_ISSUES.md).
 
 ## Requirements
 

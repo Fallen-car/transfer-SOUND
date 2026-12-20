@@ -68,9 +68,9 @@ class AudioCalibration {
       await captured.future.timeout(const Duration(seconds: 3));
     } finally {
       try {
-        await subscription.cancel();
-      } finally {
         await audio.stopCapture();
+      } finally {
+        await subscription.cancel();
       }
     }
     return analyze(samples, frequencyHz: frequencyHz);

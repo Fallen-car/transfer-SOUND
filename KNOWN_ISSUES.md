@@ -3,8 +3,8 @@
 - **No hardware verification:** microphone capture, speaker playback, runtime
   permission prompts, device switching, calibration accuracy, acoustic
   throughput, and real transfer integrity have not been tested on physical
-  devices. The current app UI does not connect the audio adapter to send or
-  receive.
+  devices. Receive can monitor raw microphone levels, but audio demodulation is
+  not connected to it or to Send.
 - **Linux unverified:** this project has not been built or run on Linux. With
   the selected `record` Linux backend, capture may require the PulseAudio /
   PipeWire utilities `parecord`, `pactl`, and `ffmpeg`.

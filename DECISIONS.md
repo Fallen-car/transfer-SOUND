@@ -140,3 +140,15 @@ in favor of offline operation, transfer integrity, and small dependencies.
   package before measuring ABI-specific outputs. This would compromise the
   required audio implementation without evidence that installed size exceeds
   the target.
+
+## D-013: Live audio monitor is not a transfer decoder
+
+- **Decision:** Let Receive start and stop real microphone capture and display
+  raw waveform/input level, but do not parse or persist captured samples as
+  transfer data until the demodulator and checksum-verified transfer path are
+  connected.
+- **Why:** The audio I/O adapter is independently useful for permission and
+  calibration checks, while the app must not imply a received transfer or
+  success before final CRC-32 verification.
+- **Alternatives:** Show synthetic progress or treat microphone activity as
+  reception. Either would be misleading and could lose user data.
