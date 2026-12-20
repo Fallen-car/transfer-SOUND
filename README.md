@@ -20,6 +20,11 @@ measurements and limitations. Physical-device instructions and uncompleted
 checks are tracked in [MANUAL_TESTS.md](./docs/MANUAL_TESTS.md) and
 [KNOWN_ISSUES.md](./KNOWN_ISSUES.md).
 
+History is stored locally as transfer metadata only, and completed entries
+require final checksum verification. The screen and store are ready, but
+entries are not yet produced by normal app flows because live transfer
+integration is still in progress.
+
 ## Requirements
 
 - Flutter 3.41.6 or newer with Dart 3.11.4 or newer.

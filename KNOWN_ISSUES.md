@@ -13,6 +13,9 @@
   the SRS 50 MB package-size target. ABI-specific release APKs are 15.3–20.2 MB.
   Installed size is not measured; confirm it on-device before making an
   installed-size claim.
+- **History awaits live transfer integration:** a metadata-only local JSONL
+  store and History screen are implemented, but no production transfer flow can
+  create an entry until checksum-verified results are connected to the store.
 - **Later milestone work remains:** received-file saving, an end-to-end live
-  transfer dashboard, persistent history, chat transport, background audio,
-  notifications, and full interruption handling are not implemented yet.
+  transfer dashboard, chat transport, background audio, notifications, and
+  full interruption handling are not implemented yet.

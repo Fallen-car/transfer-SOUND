@@ -7,8 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sound_modem/app.dart';
 import 'package:sound_modem/audio/audio_adapter.dart';
-import 'package:sound_modem/protocol/transfer.dart' show maxTransferBytes;
+import 'package:sound_modem/protocol/transfer.dart'
+    as protocol
+    show maxTransferBytes, TransferContentKind, TransferMode, TransferStatus;
+import 'package:sound_modem/screens/history_screen.dart';
 import 'package:sound_modem/screens/send_screen.dart';
+import 'package:sound_modem/storage/transfer_history.dart';
 import 'package:sound_modem/theme/app_theme.dart';
 
 void main() {
@@ -121,6 +125,7 @@ void main() {
     await tester.tap(find.text('History').last);
     await tester.pumpAndSettle();
     expect(find.text('No transfers yet'), findsOneWidget);
+    expect(find.textContaining('final checksum is verified'), findsOneWidget);
 
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
@@ -136,6 +141,65 @@ void main() {
       Brightness.light,
     );
     expect(audio.isCapturing, isFalse);
+  });
+
+  testWidgets('History displays verified metadata without payload contents', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final entry = TransferHistoryEntry(
+      id: 'received-file',
+      name: 'field-notes.txt',
+      kind: protocol.TransferContentKind.file,
+      direction: TransferDirection.received,
+      mode: protocol.TransferMode.normal,
+      status: protocol.TransferStatus.completed,
+      checksumVerified: true,
+      byteLength: 1024,
+      packetCount: 1,
+      resentPackets: 0,
+      finishedAt: DateTime.utc(2026, 1, 2, 15, 4),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SoundModemTheme.build(SoundTheme.phosphor),
+        home: Scaffold(body: HistoryScreen(loadEntries: () async => [entry])),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('field-notes.txt'), findsOneWidget);
+    expect(find.text('Received · 1.0 KB'), findsOneWidget);
+    expect(find.text('VERIFIED'), findsOneWidget);
+    expect(find.textContaining('not saved'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('History load failures can be retried', (tester) async {
+    var attempts = 0;
+    Future<List<TransferHistoryEntry>> loadEntries() async {
+      attempts++;
+      if (attempts == 1) throw StateError('local store unavailable');
+      return const [];
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SoundModemTheme.build(SoundTheme.phosphor),
+        home: Scaffold(body: HistoryScreen(loadEntries: loadEntries)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('History could not be loaded'), findsOneWidget);
+    expect(find.textContaining('local store unavailable'), findsOneWidget);
+
+    await tester.tap(find.text('RETRY'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+    expect(find.text('No transfers yet'), findsOneWidget);
   });
 
   testWidgets('Expanded layout uses a navigation rail', (tester) async {
@@ -263,8 +327,8 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final selectedFiles = <PlatformFile>[
-      PlatformFile(name: 'boundary.bin', size: maxTransferBytes),
-      PlatformFile(name: 'too-large.bin', size: maxTransferBytes + 1),
+      PlatformFile(name: 'boundary.bin', size: protocol.maxTransferBytes),
+      PlatformFile(name: 'too-large.bin', size: protocol.maxTransferBytes + 1),
     ];
     await tester.pumpWidget(
       MaterialApp(
@@ -291,7 +355,12 @@ void main() {
 
 Future<_FakeAudioAdapter> _pumpApp(WidgetTester tester) async {
   final audio = _FakeAudioAdapter();
-  await tester.pumpWidget(SoundModemApp(audioAdapter: audio));
+  await tester.pumpWidget(
+    SoundModemApp(
+      audioAdapter: audio,
+      loadHistory: () async => const <TransferHistoryEntry>[],
+    ),
+  );
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
     await audio.dispose();

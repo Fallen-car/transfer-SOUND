@@ -182,3 +182,16 @@ in favor of offline operation, transfer integrity, and small dependencies.
   leading silence, and clock drift. The two-burst envelope is a testable
   integration step; it is not yet a streaming `TransferLink` or hardware
   validation.
+
+## D-016: Keep transfer history local and metadata-only
+
+- **Decision:** Store transfer history as append-only JSONL in the platform
+  application-support directory. Persist transfer metadata and outcome only;
+  never store message or file contents. A completed entry is accepted only
+  when the final checksum is verified.
+- **Why:** The SRS requires offline operation and checksum-gated success, while
+  a small append-only file avoids a database dependency and keeps payloads out
+  of local history.
+- **Alternatives:** Store payloads in the history database or report all
+  attempted sends as successful. Both retain unnecessary user content or
+  misrepresent delivery integrity.

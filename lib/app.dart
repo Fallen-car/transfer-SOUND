@@ -8,12 +8,14 @@ import 'package:sound_modem/screens/home_screen.dart';
 import 'package:sound_modem/screens/receive_screen.dart';
 import 'package:sound_modem/screens/send_screen.dart';
 import 'package:sound_modem/screens/settings_screen.dart';
+import 'package:sound_modem/storage/transfer_history.dart';
 import 'package:sound_modem/theme/app_theme.dart';
 
 class SoundModemApp extends StatefulWidget {
-  const SoundModemApp({this.audioAdapter, super.key});
+  const SoundModemApp({this.audioAdapter, this.loadHistory, super.key});
 
   final AudioAdapter? audioAdapter;
+  final Future<List<TransferHistoryEntry>> Function()? loadHistory;
 
   @override
   State<SoundModemApp> createState() => _SoundModemAppState();
@@ -40,6 +42,7 @@ class _SoundModemAppState extends State<SoundModemApp> {
         audio: _audioAdapter,
         theme: _soundTheme,
         onThemeChanged: (theme) => setState(() => _soundTheme = theme),
+        loadHistory: widget.loadHistory,
       ),
     );
   }
@@ -50,12 +53,14 @@ class SoundModemShell extends StatefulWidget {
     required this.audio,
     required this.theme,
     required this.onThemeChanged,
+    this.loadHistory,
     super.key,
   });
 
   final AudioAdapter audio;
   final SoundTheme theme;
   final ValueChanged<SoundTheme> onThemeChanged;
+  final Future<List<TransferHistoryEntry>> Function()? loadHistory;
 
   @override
   State<SoundModemShell> createState() => _SoundModemShellState();
@@ -89,7 +94,7 @@ class _SoundModemShellState extends State<SoundModemShell> {
         onReceive: () => _openFlow(ReceiveScreen(audio: widget.audio)),
         onChat: () => _openFlow(const ChatScreen()),
       ),
-      const HistoryScreen(),
+      HistoryScreen(loadEntries: widget.loadHistory),
       SettingsScreen(
         audio: widget.audio,
         selectedTheme: widget.theme,

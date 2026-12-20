@@ -22,7 +22,7 @@ UI and no physical acoustic transfer has been performed.
 | M2 Core modem | Pure-Dart protocol/DSP, CRC, framing, FEC, modulation, noisy-channel simulation | Complete | Formatter/analyzer, 26 tests, reproducible SNR/BER report |
 | M3 Reliable transfer | Handshake, metadata, ACK/NACK, retries, modes, cancellation, checksum verification | Complete | 35 tests; exact-byte 102,400-byte transfer and one-way loss recovery |
 | M4 Audio I/O | Capture/playback adapters, permissions, device and calibration flows | Complete (hardware validation pending) | Windows debug and Android debug/release builds; merged Android permissions; PCM/calibration tests |
-| M5 UI | Send/receive/dashboard/result/history/settings, accessible retro UI and visualizations | In progress | Audio settings, live mic monitor, text/file preparation implemented; dashboard, file saving, persistence, and transfer remain |
+| M5 UI | Send/receive/dashboard/result/history/settings, accessible retro UI and visualizations | In progress | Audio settings, live mic monitor, text/file preparation, and local history UI/store implemented; live transfer, dashboard, and received-file saving remain |
 | M6 Chat | Half-duplex session, queue, message states, history | Not started | State-machine and widget tests |
 | M7 Notifications/background | Platform notifications, Android foreground audio service, desktop tray | Not started | Package/platform verification and platform-specific checks |
 | M8 Hardening | Interruptions, privacy, accessibility, performance/resource checks | Not started | Automated checks plus explicit manual gaps |
@@ -48,19 +48,25 @@ UI and no physical acoustic transfer has been performed.
 - Read the full SRS and created the autonomous milestone plan and decision log.
 - Initialized Git on the requested `dev` branch.
 - Created Android (API 26+), Windows, and Linux Flutter targets.
-- Added responsive home, send setup, receive setup, chat information, history
-  empty state, and theme settings.
+- Added responsive home, send setup, receive setup, chat information, local
+history, and theme settings.
 - Implemented accessible send-mode estimates based on SRS target rates and a
   UTF-8 byte limit. The UI explicitly labels estimates as unmeasured and blocks
   sending until the audio transport exists.
 - Added phosphor, amber, blue, and paper themes; desktop navigation rail and
   compact-width navigation bar; reduced-motion-aware page transitions.
+- Added a metadata-only local JSONL history store and a History screen with
+  loading, empty, loaded, and retryable error states. Completed entries require
+  checksum verification; message and file contents are not stored. The live
+  transfer path is not yet connected, so production flows cannot create
+  history records yet.
 - Added CI workflow and local `tool/ci.ps1` verification script.
 - Removed the Flutter template's debug/profile INTERNET permissions. The merged
   Android debug manifest contains no INTERNET permission.
 - Ran the Windows app and visually inspected the home, settings, and receive
-  screens at 1264 x 712. Compact layouts were checked in widget tests; no
-  Android screen capture is possible without a connected device/emulator.
+  screens and the new History empty state at 1264 x 712. Compact layouts were
+  checked in widget tests; no Android screen capture is possible without a
+  connected device/emulator.
 
 ### In progress
 
@@ -77,8 +83,11 @@ UI and no physical acoustic transfer has been performed.
   capture on explicit user action and shows a live waveform/input level; it
   clearly states that decoding and delivery are not connected. Send accepts
   4 KiB text or selects a file, enforcing the fixed 100 KiB limit; actual
-  transfer remains disabled. Dashboard, file saving, and history persistence
-  remain unfinished. The Windows file chooser was opened and cancelled without
+  transfer remains disabled. History now reads/writes local transfer metadata,
+  sorts newest first, surfaces corrupt records with a retry path, and never
+  stores payload content. It remains empty in normal app use until verified
+  transfer results are connected. Dashboard and received-file saving remain
+  unfinished. The Windows file chooser was opened and cancelled without
   selecting a user file; the Send screen was visually checked at 1264 x 712.
 - Added a pure-Dart audio packet envelope: Safe-mode length/mode header, CRC-16,
   RS-protected MFSK body, and explicit silent guards. It passes synthetic
@@ -92,8 +101,9 @@ UI and no physical acoustic transfer has been performed.
 
 ### Next
 
-- Complete the M5 dashboard, received-file saving, and history using actual
-  transfer state only; no fabricated progress or success states.
+- Connect checksum-verified transfer results to the history store, then
+  complete the M5 dashboard and received-file saving using actual transfer
+  state only; no fabricated progress or success states.
 - Integrate modulation/demodulation with captured/playback samples and the M3
   transfer state machine. Keep success disabled until final checksum
   verification passes.
@@ -116,6 +126,7 @@ UI and no physical acoustic transfer has been performed.
 | `flutter test` | Pass; all 35 tests (widget, protocol, DSP, simulation, transfer) |
 | `flutter test` (after M4) | Pass; all 41 tests |
 | `flutter test` (after M5 UI work) | Pass; all 51 tests, including microphone denial, capture start/stop, test tone, calibration UI, file-size boundary, audio packet framing, and two-way/one-way acoustic simulation |
+| `flutter test` (after local history UI/store) | Pass; all 57 tests, including JSONL ordering/corruption, checksum gating, text-metadata privacy, loaded/empty/error/retry history states |
 | `flutter test test\\audio_packet_test.dart` | Pass; four envelope tests, including noisy simulated-channel recovery and a multi-codeword transfer chunk |
 | `dart run tool\\audio_transfer_report.dart` | Pass; exact 102,400-byte two-way audio-packet simulation; 1,102.17 s generated airtime, 743.3 bit/s payload goodput |
 | `flutter build windows --debug` (after M4) | Pass |
@@ -128,6 +139,8 @@ UI and no physical acoustic transfer has been performed.
 | `flutter build apk --debug` (after file-picker changes) | Pass |
 | `flutter build windows --debug` (after audio packet simulation) | Pass |
 | `flutter build apk --debug` (after audio packet simulation) | Pass |
+| `flutter build windows --debug` (after local history UI/store) | Pass |
+| `flutter build apk --debug` (after local history UI/store) | Pass |
 | Merged Android manifest `RECORD_AUDIO` | Present |
 | Merged Android manifest `INTERNET` | None found |
 | `flutter build linux --debug` | Not supported on this Windows host; command confirms Linux hosts are required |
