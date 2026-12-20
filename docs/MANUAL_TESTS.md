@@ -25,6 +25,8 @@ real-world throughput.
 8. In **Send**, confirm the native picker accepts a 100 KiB file and rejects
    any file larger than 102,400 bytes. Confirm text is limited to 4 KiB and the
    estimate is labeled as a target-rate estimate, not measured throughput.
+9. During a transfer, confirm the event log timestamps handshake, packet,
+   retry/correction, and final verification or failure events.
 
 ## Android 8.0+
 
@@ -43,6 +45,8 @@ real-world throughput.
 6. With a second supported device, run the two-device acoustic acceptance steps
    below. Confirm received files save to a user-selected location and transfer
    history contains metadata only.
+7. During a transfer, confirm the event log shows incoming handshake, packet,
+   correction/rejection, and checksum outcome events.
 
 ## Linux (Ubuntu 22.04 or equivalent)
 

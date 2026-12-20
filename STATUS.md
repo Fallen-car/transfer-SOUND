@@ -89,10 +89,13 @@ history, and theme settings.
   and checksum-gated result/history. The metadata-only History store is
   connected to both flows. Receive paints a live waveform and spectrogram using
   frequency-band levels computed in the DSP isolate, and reports decoder
-  rejects and corrected symbols. SNR, BER, calibrated noise-floor estimates,
-  richer error/event reporting, and real-device validation remain outstanding.
-  The Windows file chooser was opened and cancelled without selecting a user
-  file; Receive was visually checked at 1264 x 712 with capture idle.
+  rejects and corrected symbols. Both transfer dashboards now include a
+  bounded, timestamped event log for handshakes, packet progress, retries,
+  correction/rejection events, and final outcomes. SNR, BER, calibrated
+  noise-floor estimates, detailed CRC-failure categorization, and real-device
+  validation remain outstanding. The Windows file chooser was opened and
+  cancelled without selecting a user file; Receive was visually checked at
+  1264 x 712 with capture idle.
 - Added a pure-Dart audio packet envelope: Safe-mode length/mode header, CRC-16,
   RS-protected MFSK body, and explicit silent guards. It passes synthetic
   leading-silence/noise/echo/clock-drift tests. Incremental sample-stream
@@ -118,8 +121,8 @@ history, and theme settings.
 ### Next
 
 - Finish M5 by implementing or explicitly documenting the remaining dashboard
-  telemetry gaps (including SNR, BER, calibrated noise floor, and richer
-  error/event reporting), then review the UI at shipped sizes.
+  telemetry gaps (including SNR, BER, calibrated noise floor, and detailed
+  CRC/error categorization), then review the UI at shipped sizes.
 - Continue with chat transport, notifications/background services, and
   interruption/privacy hardening in M6–M8.
 - Keep transfer success gated on final checksum verification; do not present
@@ -177,6 +180,12 @@ history, and theme settings.
 | `dart format --set-exit-if-changed lib test` and `git diff --check` | Pass |
 | `flutter build windows --debug` (after timeout and RS correction telemetry) | Pass |
 | `flutter build apk --debug` (after timeout and RS correction telemetry) | Pass |
+| `flutter test test\\widget_test.dart` (after dashboard event log) | Pass; all 13 widget tests, including timestamped packet/verification and failure events |
+| `flutter test` (after dashboard event log) | Pass; all 72 tests |
+| `flutter analyze --fatal-infos` (after dashboard event log) | Pass; no issues |
+| `dart format --set-exit-if-changed lib test` and `git diff --check` | Pass |
+| `flutter build windows --debug` (after dashboard event log) | Pass |
+| `flutter build apk --debug` (after dashboard event log) | Pass |
 | `flutter test test\\widget_test.dart --plain-name 'Receive starts and stops live microphone capture'` | Pass |
 | `flutter test test\\widget_test.dart --plain-name 'Receive displays and saves only checksum-verified files'` | Pass; generated MFSK packet loopback, file content exact, sanitized name, checksum-gated history |
 | `flutter test test\\widget_test.dart --plain-name 'Receive reports denied microphone permission without listening'` | Pass |

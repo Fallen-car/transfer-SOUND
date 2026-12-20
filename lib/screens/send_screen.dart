@@ -10,6 +10,7 @@ import 'package:sound_modem/audio/audio_transfer_link.dart';
 import 'package:sound_modem/protocol/transfer.dart' as protocol;
 import 'package:sound_modem/storage/transfer_history.dart';
 import 'package:sound_modem/theme/app_theme.dart';
+import 'package:sound_modem/widgets/transfer_event_log.dart';
 
 enum _SendContentKind { text, file }
 
@@ -44,6 +45,7 @@ class _SendScreenState extends State<SendScreen> {
   static const _textByteLimit = 4 * 1024;
   final _messageController = TextEditingController();
   final Stopwatch _stopwatch = Stopwatch();
+  final List<TransferLogEntry> _eventLog = [];
   _SendContentKind _contentKind = _SendContentKind.text;
   PlatformFile? _selectedFile;
   List<int>? _selectedFileBytes;
@@ -60,6 +62,11 @@ class _SendScreenState extends State<SendScreen> {
   int _lastProgressBytes = 0;
   int _linkRejectedPackets = 0;
   int _linkCorrectedSymbols = 0;
+  int _lastProgressAcknowledged = 0;
+  int _lastProgressFailures = 0;
+  int _lastProgressTimeouts = 0;
+  int _lastLoggedRejectedPackets = 0;
+  int _lastLoggedCorrectedSymbols = 0;
   double _currentSpeedBitsPerSecond = 0;
   bool _sending = false;
   bool _cancelling = false;
@@ -194,6 +201,14 @@ class _SendScreenState extends State<SendScreen> {
       _currentSpeedBitsPerSecond = 0;
       _lastProgressAt = Duration.zero;
       _lastProgressBytes = 0;
+      _lastProgressAcknowledged = 0;
+      _lastProgressFailures = 0;
+      _lastProgressTimeouts = 0;
+      _lastLoggedRejectedPackets = 0;
+      _lastLoggedCorrectedSymbols = 0;
+      _eventLog
+        ..clear()
+        ..add(TransferLogEntry('Preparing transfer'));
     });
 
     AudioTransferLink? link;
@@ -205,14 +220,16 @@ class _SendScreenState extends State<SendScreen> {
       _activeLink = activeLink;
       await activeLink.start();
       await activeLink.setMode(_protocolMode);
+      if (mounted) {
+        setState(() => _eventLog.add(TransferLogEntry('Calling receiver')));
+      }
       _stopwatch
         ..reset()
         ..start();
       _elapsedTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
         if (!mounted) return;
         setState(() {
-          _linkRejectedPackets = activeLink.rejectedPackets;
-          _linkCorrectedSymbols = activeLink.correctedSymbols;
+          _syncLinkEvents(activeLink);
         });
       });
 
@@ -233,9 +250,15 @@ class _SendScreenState extends State<SendScreen> {
       );
       if (!mounted) return;
       setState(() {
+        _syncLinkEvents(activeLink);
         _result = result;
-        _linkRejectedPackets = activeLink.rejectedPackets;
-        _linkCorrectedSymbols = activeLink.correctedSymbols;
+        _eventLog.add(
+          TransferLogEntry(
+            result.checksumVerified
+                ? 'Transfer checksum verified'
+                : 'Transfer sent without receiver confirmation',
+          ),
+        );
       });
 
       try {
@@ -254,7 +277,12 @@ class _SendScreenState extends State<SendScreen> {
         }
       }
     } catch (error) {
-      if (mounted) setState(() => _transferError = 'Transfer failed: $error');
+      if (mounted) {
+        setState(() {
+          _transferError = 'Transfer failed: $error';
+          _eventLog.add(TransferLogEntry('Transfer failed'));
+        });
+      }
     } finally {
       _elapsedTimer?.cancel();
       _elapsedTimer = null;
@@ -286,13 +314,68 @@ class _SendScreenState extends State<SendScreen> {
     final elapsedMicros = (elapsed - _lastProgressAt).inMicroseconds;
     final bytesDelta = progress.bytesTransferred - _lastProgressBytes;
     setState(() {
+      if (_progress == null) {
+        _eventLog.add(
+          TransferLogEntry('Handshake complete; data transfer started'),
+        );
+      }
+      if (progress.acknowledgedPackets > _lastProgressAcknowledged) {
+        _eventLog.add(
+          TransferLogEntry(
+            'Packet progress ${progress.acknowledgedPackets} / '
+            '${progress.totalPackets}',
+          ),
+        );
+      }
+      if (progress.failedPackets > _lastProgressFailures) {
+        _eventLog.add(TransferLogEntry('Packet attempt failed'));
+      }
+      if (progress.timeouts > _lastProgressTimeouts) {
+        _eventLog.add(
+          TransferLogEntry('Response timeout (${progress.timeouts} total)'),
+        );
+      }
+      _trimEventLog();
       _progress = progress;
       _currentSpeedBitsPerSecond = elapsedMicros > 0
           ? bytesDelta * 8 * Duration.microsecondsPerSecond / elapsedMicros
           : 0;
       _lastProgressAt = elapsed;
       _lastProgressBytes = progress.bytesTransferred;
+      _lastProgressAcknowledged = progress.acknowledgedPackets;
+      _lastProgressFailures = progress.failedPackets;
+      _lastProgressTimeouts = progress.timeouts;
     });
+  }
+
+  void _trimEventLog() {
+    if (_eventLog.length > 100) {
+      _eventLog.removeRange(0, _eventLog.length - 100);
+    }
+  }
+
+  void _syncLinkEvents(AudioTransferLink link) {
+    _linkRejectedPackets = link.rejectedPackets;
+    _linkCorrectedSymbols = link.correctedSymbols;
+    if (_linkRejectedPackets > _lastLoggedRejectedPackets) {
+      _eventLog.add(
+        TransferLogEntry(
+          'Decoder rejected '
+          '${_linkRejectedPackets - _lastLoggedRejectedPackets} packet(s)',
+        ),
+      );
+      _lastLoggedRejectedPackets = _linkRejectedPackets;
+    }
+    if (_linkCorrectedSymbols > _lastLoggedCorrectedSymbols) {
+      _eventLog.add(
+        TransferLogEntry(
+          'FEC corrected '
+          '${_linkCorrectedSymbols - _lastLoggedCorrectedSymbols} symbol(s)',
+        ),
+      );
+      _lastLoggedCorrectedSymbols = _linkCorrectedSymbols;
+    }
+    _trimEventLog();
   }
 
   Future<void> _recordHistory(TransferHistoryEntry entry) async {
@@ -306,7 +389,11 @@ class _SendScreenState extends State<SendScreen> {
 
   void _cancelTransfer() {
     _cancellation?.cancel();
-    setState(() => _cancelling = true);
+    setState(() {
+      _cancelling = true;
+      _eventLog.add(TransferLogEntry('Cancellation requested'));
+      _trimEventLog();
+    });
   }
 
   String get _elapsedLabel {
@@ -562,16 +649,21 @@ class _SendScreenState extends State<SendScreen> {
                           label: const Text('CANCEL TRANSFER'),
                         ),
                       ],
-                      if (_sending || _progress != null || _result != null) ...[
+                      if (_sending ||
+                          _progress != null ||
+                          _result != null ||
+                          _transferError != null) ...[
                         const SizedBox(height: 16),
                         _TransferProgressPanel(
                           progress: _progress,
                           result: _result,
+                          error: _transferError,
                           elapsed: _elapsedLabel,
                           currentSpeed: _currentSpeedBitsPerSecond,
                           averageSpeed: _averageSpeedBitsPerSecond,
                           rejectedPackets: _linkRejectedPackets,
                           correctedSymbols: _linkCorrectedSymbols,
+                          events: _eventLog,
                         ),
                       ],
                       if (_transferError case final error?) ...[
@@ -643,20 +735,24 @@ class _TransferProgressPanel extends StatelessWidget {
   const _TransferProgressPanel({
     required this.progress,
     required this.result,
+    required this.error,
     required this.elapsed,
     required this.currentSpeed,
     required this.averageSpeed,
     required this.rejectedPackets,
     required this.correctedSymbols,
+    required this.events,
   });
 
   final protocol.TransferProgress? progress;
   final protocol.TransferResult? result;
+  final String? error;
   final String elapsed;
   final double currentSpeed;
   final double averageSpeed;
   final int rejectedPackets;
   final int correctedSymbols;
+  final List<TransferLogEntry> events;
 
   @override
   Widget build(BuildContext context) {
@@ -684,12 +780,14 @@ class _TransferProgressPanel extends StatelessWidget {
         : totalPackets == 0
         ? 0.0
         : (acknowledged / totalPackets).clamp(0.0, 1.0).toDouble();
-    final status = switch (result?.status) {
-      protocol.TransferStatus.completed => 'CHECKSUM VERIFIED',
-      protocol.TransferStatus.sentUnconfirmed => 'SENT · UNCONFIRMED',
-      protocol.TransferStatus.cancelled => 'CANCELLED',
-      null => progress == null ? 'HANDSHAKE' : 'TRANSFER IN PROGRESS',
-    };
+    final status = error != null
+        ? 'FAILED'
+        : switch (result?.status) {
+            protocol.TransferStatus.completed => 'CHECKSUM VERIFIED',
+            protocol.TransferStatus.sentUnconfirmed => 'SENT · UNCONFIRMED',
+            protocol.TransferStatus.cancelled => 'CANCELLED',
+            null => progress == null ? 'HANDSHAKE' : 'TRANSFER IN PROGRESS',
+          };
 
     return Container(
       width: double.infinity,
@@ -793,6 +891,8 @@ class _TransferProgressPanel extends StatelessWidget {
               context,
             ).textTheme.bodySmall?.copyWith(color: colors.secondary),
           ),
+          const SizedBox(height: 12),
+          TransferEventLog(entries: events),
         ],
       ),
     );

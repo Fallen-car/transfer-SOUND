@@ -21,10 +21,10 @@
   installed-size claim.
 - **Dashboard metrics are incomplete:** live byte/packet progress, speed,
   elapsed/remaining time, mode, retries, sender response timeouts, decoder
-  rejects, and RS-corrected-symbol counts are available. SNR, BER, calibrated
-  noise-floor estimates, detailed CRC-failure counts, richer event logging,
-  and receive-side throughput timing are not yet instrumented. The waveform
-  and spectrogram visualize the captured signal; they are not substitutes for
-  those metrics.
+  rejects, RS-corrected-symbol counts, and a bounded timestamped event log are
+  available. SNR, BER, calibrated noise-floor estimates, detailed CRC-failure
+  categorization, and receive-side throughput timing are not yet instrumented.
+  The waveform and spectrogram visualize the captured signal; they are not
+  substitutes for those metrics.
 - **Later milestone work remains:** chat transport, background audio,
   notifications, and full interruption handling are not implemented yet.

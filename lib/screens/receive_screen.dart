@@ -13,6 +13,7 @@ import 'package:sound_modem/protocol/frame.dart';
 import 'package:sound_modem/protocol/transfer.dart' as protocol;
 import 'package:sound_modem/storage/transfer_history.dart';
 import 'package:sound_modem/theme/app_theme.dart';
+import 'package:sound_modem/widgets/transfer_event_log.dart';
 
 typedef ReceivedFileSaver =
     Future<String?> Function(String name, Uint8List bytes);
@@ -40,11 +41,13 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   StreamSubscription<AudioLinkError>? _errorSubscription;
   final List<double> _waveform = [];
   final List<Float64List> _spectrogramFrames = [];
+  final List<TransferLogEntry> _eventLog = [];
   protocol.TransferReceiver _receiver = protocol.TransferReceiver();
   AudioTransferLink? _activeLink;
   double _inputLevelDbfs = -120;
   DateTime _lastUiUpdate = DateTime.fromMillisecondsSinceEpoch(0);
   int? _sessionId;
+  int _lastLoggedRejects = 0;
   String? _errorMessage;
   String? _historyWarning;
   String? _saveMessage;
@@ -63,10 +66,14 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       _saveMessage = null;
       _waveform.clear();
       _spectrogramFrames.clear();
+      _eventLog
+        ..clear()
+        ..add(TransferLogEntry('Starting microphone'));
       _inputLevelDbfs = -120;
       _receiver = protocol.TransferReceiver();
       _receivedMode = null;
       _sessionId = null;
+      _lastLoggedRejects = 0;
       _historyRecorded = false;
     });
     final receiver = _receiver;
@@ -86,7 +93,10 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         await _releaseLink(link);
         return;
       }
-      setState(() => _listening = true);
+      setState(() {
+        _listening = true;
+        _eventLog.add(TransferLogEntry('Listening started'));
+      });
     } catch (error) {
       var message = 'Could not start audio reception: $error';
       try {
@@ -98,6 +108,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         setState(() {
           _listening = false;
           _errorMessage = message;
+          _eventLog.add(TransferLogEntry('Microphone start failed'));
         });
       }
     } finally {
@@ -107,6 +118,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
 
   void _onSamples(Float32List samples) {
     if (!mounted || samples.isEmpty) return;
+    _syncDecoderLog();
     var sumSquares = 0.0;
     for (final sample in samples) {
       sumSquares += sample * sample;
@@ -131,6 +143,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
 
   void _onSpectrum(Float64List spectrumDbfs) {
     if (!mounted) return;
+    _syncDecoderLog();
     _spectrogramFrames.add(Float64List.fromList(spectrumDbfs));
     if (_spectrogramFrames.length > _spectrogramFrameLimit) {
       _spectrogramFrames.removeAt(0);
@@ -141,6 +154,24 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     }
     _lastUiUpdate = now;
     setState(() {});
+  }
+
+  void _syncDecoderLog() {
+    final rejected = _activeLink?.rejectedPackets ?? 0;
+    if (rejected <= _lastLoggedRejects) return;
+    _eventLog.add(
+      TransferLogEntry(
+        'Decoder rejected ${rejected - _lastLoggedRejects} packet(s)',
+      ),
+    );
+    _lastLoggedRejects = rejected;
+    _trimEventLog();
+  }
+
+  void _trimEventLog() {
+    if (_eventLog.length > 100) {
+      _eventLog.removeRange(0, _eventLog.length - 100);
+    }
   }
 
   SoundFrame? _handlePacket(
@@ -161,10 +192,53 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         newSession = true;
       }
     }
+    final receivedPacketsBefore = receiver.receivedPacketCount;
     final response = receiver.handleFrame(frame);
     final receipt = receiver.receipt;
     if (mounted) {
       setState(() {
+        if (newSession) {
+          _eventLog
+            ..clear()
+            ..add(TransferLogEntry('Handshake received'));
+        }
+        if (packet.correctedSymbols > 0) {
+          _eventLog.add(
+            TransferLogEntry(
+              'FEC corrected ${packet.correctedSymbols} symbol(s)',
+            ),
+          );
+        }
+        switch (frame.type) {
+          case FrameType.hello:
+            break;
+          case FrameType.metadata:
+            _eventLog.add(TransferLogEntry('Transfer metadata received'));
+          case FrameType.data:
+            if (receiver.receivedPacketCount > receivedPacketsBefore) {
+              _eventLog.add(
+                TransferLogEntry(
+                  'Packet ${receiver.receivedPacketCount} received',
+                ),
+              );
+            }
+          case FrameType.end:
+            _eventLog.add(
+              TransferLogEntry(
+                receipt != null
+                    ? 'Final checksum verified'
+                    : receiver.status == protocol.ReceiverStatus.failed
+                    ? 'Final checksum failed'
+                    : 'Verifying final checksum',
+              ),
+            );
+          case FrameType.cancel:
+            _eventLog.add(TransferLogEntry('Sender cancelled transfer'));
+          case FrameType.acknowledgement:
+          case FrameType.negativeAcknowledgement:
+            break;
+        }
+        _trimEventLog();
         _receivedMode = packet.mode;
         if (newSession) {
           _errorMessage = null;
@@ -188,6 +262,8 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       _errorMessage = 'Audio reception failed: ${error.error}';
       _listening = false;
       _busy = true;
+      _eventLog.add(TransferLogEntry('Audio error: ${error.error}'));
+      _trimEventLog();
     });
     unawaited(_stopAfterStreamError(link));
   }
@@ -213,6 +289,10 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       _busy = true;
       _listening = false;
       _errorMessage = null;
+      if (_activeLink?.isListening ?? false) {
+        _eventLog.add(TransferLogEntry('Listening stopped'));
+      }
+      _trimEventLog();
     });
     try {
       final link = _activeLink;
@@ -602,6 +682,10 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                               ],
                             ),
                         ],
+                      ],
+                      if (_listening || _eventLog.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        TransferEventLog(entries: _eventLog),
                       ],
                       if (_historyWarning case final warning?) ...[
                         const SizedBox(height: 8),

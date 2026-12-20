@@ -255,3 +255,17 @@ in favor of offline operation, transfer integrity, and small dependencies.
 - **Alternatives:** Estimate BER/SNR from decoder outcomes or microphone
   amplitude. Such estimates would not satisfy the SRS's measurement
   requirement and could mislead users.
+
+## D-022: Keep a bounded, local transfer event log
+
+- **Decision:** Show recent timestamped handshake, packet, retry, decoder,
+  correction, and outcome events in the active Send and Receive dashboards.
+  Keep at most 100 entries in screen memory and do not persist payloads or
+  event history to transfer history.
+- **Why:** The SRS requires a live terminal-style event log, and bounding it
+  avoids unbounded UI memory use during long sessions. Existing transfer
+  history remains metadata-only.
+- **Alternatives:** Persist every event indefinitely or omit the log until all
+  channel-quality metrics exist. Persistent logs add retention/privacy scope;
+  the dashboard can expose directly observed events now without inventing
+  unmeasured channel quality.

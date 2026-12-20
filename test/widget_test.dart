@@ -114,6 +114,9 @@ void main() {
     expect(audio.startCaptureCount, greaterThan(0));
     expect(audio.playSamplesCount, 1);
     expect(find.textContaining('Transfer failed:'), findsOneWidget);
+    expect(find.text('FAILED'), findsOneWidget);
+    expect(find.text('EVENT LOG'), findsOneWidget);
+    expect(find.text('Transfer failed'), findsOneWidget);
     expect(find.text('CHECKSUM VERIFIED'), findsNothing);
     expect(audio.isCapturing, isFalse);
   });
@@ -396,6 +399,7 @@ void main() {
     }
 
     expect(find.text('CHECKSUM VERIFIED'), findsOneWidget);
+    expect(find.text('Final checksum verified'), findsOneWidget);
     expect(recorded, hasLength(1));
     expect(recorded.single.checksumVerified, isTrue);
     expect(recorded.single.direction, TransferDirection.received);
