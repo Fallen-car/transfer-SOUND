@@ -61,7 +61,7 @@ transport is not implemented and no real acoustic transfer has been performed.
 ### In progress
 
 - M1 is complete and tagged `m1`.
-- M2 is complete and has passed the project quality gates; tag `m2` is pending.
+- M2 is complete, passed the project quality gates, and is tagged `m2`.
 - M3 is active: implement reliable transfer and exact-byte simulation, including
   the 100 KB maximum.
 - M5 UI has only its initial shell and setup previews; the transfer dashboard,
