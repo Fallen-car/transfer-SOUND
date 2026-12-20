@@ -37,10 +37,11 @@ in favor of offline operation, transfer integrity, and small dependencies.
 ## D-004: Conservative platform claims
 
 - **Decision:** Build and test Windows in this environment, and attempt Android
-  only after SDK acceptance is available. Do not claim Linux/audio hardware
-  support without a suitable host and real device tests.
-- **Why:** The current host is Windows; Android licenses are not accepted, and
-  no Android device or Linux host is available.
+  builds where the installed SDK permits. Do not claim Android device, Linux,
+  or audio hardware support without suitable hosts and real-device tests.
+- **Why:** The current host is Windows; no Android device or Linux host is
+  available. Android APK builds have succeeded, but `flutter doctor` still
+  reports license status as unknown and no device run was possible.
 - **Alternatives:** Treat a successful pure-Dart test as evidence of platform
   audio/build support. That would overstate what was actually tested.
 
@@ -82,3 +83,16 @@ in favor of offline operation, transfer integrity, and small dependencies.
   throughput; protocol overhead and compression are not implemented yet.
 - **Alternatives:** Hide all estimates or claim actual speed values. The former
   loses useful feedback, while the latter is unsupported by measurements.
+
+## D-009: Initial M2 modem parameters
+
+- **Decision:** Start with audible 4-FSK at two bits per symbol, using 20 ms,
+  2 ms, and 1 ms symbols for Safe, Normal, and Fast (100, 1,000, and 2,000
+  nominal raw bit/s at 48 kHz). Use RS(255,223), frame CRC-16, and timing pilots
+  every 64 data symbols.
+- **Why:** This is a simple pure-Dart baseline that spans the SRS's raw-rate
+  target ranges and can be exercised deterministically before audio hardware is
+  available. The SNR report is simulation evidence, not a hardware guarantee.
+- **Alternatives:** Begin with more complex modulation, native DSP, or no
+  forward-error correction. Those add implementation risk before profiling or
+  measurements show a need.

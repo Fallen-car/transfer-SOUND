@@ -4,18 +4,20 @@ Last updated: 2026-12-20
 
 ## Executive summary
 
-The project now has a Flutter app scaffold, an adaptive old-school terminal UI,
-and green foundation checks. Send/receive/chat screens are honest setup previews:
-the audio transport is not implemented and no transfer is performed. No acoustic
-success, throughput, or error-rate results exist yet.
+The project has a Flutter app scaffold, an adaptive old-school terminal UI, and a
+tested pure-Dart protocol/DSP core. A deterministic simulated acoustic channel
+has passed 100/100 Normal-mode packet trials at 15 dB SNR; its measurements are
+recorded in `docs/SIMULATED_CHANNEL_REPORT.md`. These are software simulation
+results only. Send/receive/chat screens remain honest setup previews: live audio
+transport is not implemented and no real acoustic transfer has been performed.
 
 ## Plan and milestone tracking
 
 | Milestone | Scope | Status | Exit evidence |
 | --- | --- | --- | --- |
 | M1 Foundations | Flutter Android/Windows/Linux scaffold, architecture, lint, CI, theme baseline, project docs | Complete | Formatter, analyzer, widget tests, Windows debug build, Android release build |
-| M2 Core modem | Pure-Dart protocol/DSP, CRC, framing, FEC, modulation, noisy-channel simulation | Not started | Focused unit/integration tests and reproducible SNR/BER report |
-| M3 Reliable transfer | Handshake, metadata, ACK/NACK, retries, modes, cancellation, checksum verification | Not started | Exact-byte simulated transfers, including 100 KB |
+| M2 Core modem | Pure-Dart protocol/DSP, CRC, framing, FEC, modulation, noisy-channel simulation | Complete | Formatter/analyzer, 26 tests, reproducible SNR/BER report |
+| M3 Reliable transfer | Handshake, metadata, ACK/NACK, retries, modes, cancellation, checksum verification | In progress | Exact-byte simulated transfers, including 100 KB |
 | M4 Audio I/O | Capture/playback adapters, permissions, device and calibration flows | Not started | Platform builds and documented real-device test limitations |
 | M5 UI | Send/receive/dashboard/result/history/settings, accessible retro UI and visualizations | Not started (M1 shell only) | Widget tests, responsive checks, all dashboard fields represented |
 | M6 Chat | Half-duplex session, queue, message states, history | Not started | State-machine and widget tests |
@@ -58,14 +60,17 @@ success, throughput, or error-rate results exist yet.
 
 ### In progress
 
-- M1 is complete. M2 core protocol/DSP is the next implementation milestone.
+- M1 is complete and tagged `m1`.
+- M2 is complete and has passed the project quality gates; tag `m2` is pending.
+- M3 is active: implement reliable transfer and exact-byte simulation, including
+  the 100 KB maximum.
 - M5 UI has only its initial shell and setup previews; the transfer dashboard,
   history persistence, files, and functional send/receive remain unfinished.
 
 ### Next
 
-- Implement the headless protocol core with unit tests, then a reproducible
-  simulated acoustic channel and measured BER/success-rate report.
+- Implement the M3 handshake, metadata, ACK/NACK, retry/timeout/cancel behavior,
+  and final CRC-32 verification; simulate transfers through 100 KB.
 - Keep transfer success gated on final checksum verification.
 
 ### Blockers
@@ -77,13 +82,29 @@ success, throughput, or error-rate results exist yet.
 
 | Check | Result |
 | --- | --- |
-| `dart format --set-exit-if-changed lib test` | Pass |
+| `dart format --set-exit-if-changed lib test tool` | Pass |
 | `flutter analyze --fatal-infos` | Pass; no issues |
-| `flutter test` | Pass; 5 widget tests |
+| `flutter test` | Pass; all 26 tests (widget, protocol, DSP, simulation) |
 | `flutter build windows --debug` | Pass |
 | `flutter build apk --debug` | Pass |
 | `flutter build apk --release` | Pass; APK 44.7 MB (installed size not measured) |
 | Merged Android manifest INTERNET permission | None found |
 | `flutter build linux --debug` | Not supported on this Windows host; command confirms Linux hosts are required |
 | GitHub Actions workflow | Added but not run remotely |
-| Acoustic transfer / throughput / BER | Not measured |
+| `dart run tool\snr_report.dart` | Pass; output persisted in `docs/SIMULATED_CHANNEL_REPORT.md` |
+| Simulated Normal mode at 15 dB | 100/100 intact packets; 0.001088 raw coded BER; 115.8 bit/s payload goodput |
+| Real acoustic transfer / throughput / BER | Not measured; no audio I/O or physical test hardware |
+
+## M2 results and limits
+
+- Implemented CRC-16/CCITT, CRC-32/IEEE, versioned framing, zlib compression
+  when it reduces size, and Reed-Solomon RS(255,223) coding.
+- Implemented audible 4-FSK with preamble/sync search, periodic timing pilots,
+  a guard interval, and a deterministic channel simulator for noise, echo,
+  volume changes, clock drift, leading silence, and packet drops.
+- The simulated 32-byte packet goodput was 11.6 bit/s (Safe), 115.8 bit/s
+  (Normal), and 231.7 bit/s (Fast). Nominal raw rates were 100, 1,000, and
+  2,000 bit/s respectively. These are software results, not hardware results.
+- The 100-trial Normal/15 dB run passed the SRS's packet-success threshold.
+  Other mode/SNR report cells used only five deterministic trials.
+- A 100 KB reliable end-to-end transfer is M3 work and has not been measured.
