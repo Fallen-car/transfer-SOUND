@@ -148,6 +148,8 @@ class AudioPacketCodec {
       mode: header.mode,
       samplesConsumed: encodedFrame.samplesConsumed + guardSamples,
       correctedSymbols: fecResult.correctedSymbols,
+      correctedBits: fecResult.correctedBits,
+      encodedBits: encodedFrame.bytes.length * 8,
       estimatedSnrDb: encodedFrame.estimatedSnrDb,
     );
   }
@@ -223,6 +225,8 @@ class AudioPacketDecodeResult {
     required this.mode,
     required this.samplesConsumed,
     required this.correctedSymbols,
+    required this.correctedBits,
+    required this.encodedBits,
     required this.estimatedSnrDb,
   });
 
@@ -230,5 +234,9 @@ class AudioPacketDecodeResult {
   final MfsKMode mode;
   final int samplesConsumed;
   final int correctedSymbols;
+  final int correctedBits;
+  final int encodedBits;
   final double? estimatedSnrDb;
+
+  double get estimatedBer => correctedBits / encodedBits;
 }

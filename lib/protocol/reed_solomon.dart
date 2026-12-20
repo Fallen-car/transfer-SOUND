@@ -45,6 +45,7 @@ class ReedSolomonCodec {
     }
     final decoded = <int>[];
     var correctedSymbols = 0;
+    var correctedBits = 0;
     var remaining = originalLength;
     for (var offset = 0; offset < encoded.length; offset += codewordSymbols) {
       final block = encoded.sublist(offset, offset + codewordSymbols);
@@ -52,11 +53,13 @@ class ReedSolomonCodec {
       final blockLength = remaining.clamp(0, dataSymbols);
       decoded.addAll(result.data.take(blockLength));
       correctedSymbols += result.correctedSymbols;
+      correctedBits += result.correctedBits;
       remaining -= blockLength;
     }
     return ReedSolomonDecodeResult(
       bytes: decoded,
       correctedSymbols: correctedSymbols,
+      correctedBits: correctedBits,
     );
   }
 
@@ -79,6 +82,7 @@ class ReedSolomonCodec {
       return _DecodedCodeword(
         data: codeword.take(dataSymbols).toList(),
         correctedSymbols: 0,
+        correctedBits: 0,
       );
     }
 
@@ -104,7 +108,9 @@ class ReedSolomonCodec {
     }
 
     final magnitudes = _solveErrorMagnitudes(syndromes, locations);
+    var correctedBits = 0;
     for (var index = 0; index < positions.length; index++) {
+      correctedBits += _populationCount(magnitudes[index]);
       codeword[positions[index]] ^= magnitudes[index];
     }
     if (_calculateSyndromes(codeword).any((syndrome) => syndrome != 0)) {
@@ -113,7 +119,17 @@ class ReedSolomonCodec {
     return _DecodedCodeword(
       data: codeword.take(dataSymbols).toList(),
       correctedSymbols: positions.length,
+      correctedBits: correctedBits,
     );
+  }
+
+  static int _populationCount(int value) {
+    var count = 0;
+    while (value > 0) {
+      count += value & 1;
+      value >>= 1;
+    }
+    return count;
   }
 
   static List<int> _calculateSyndromes(List<int> codeword) {
@@ -266,17 +282,24 @@ class ReedSolomonDecodeResult {
   ReedSolomonDecodeResult({
     required List<int> bytes,
     required this.correctedSymbols,
+    required this.correctedBits,
   }) : bytes = List<int>.unmodifiable(bytes);
 
   final List<int> bytes;
   final int correctedSymbols;
+  final int correctedBits;
 }
 
 class _DecodedCodeword {
-  const _DecodedCodeword({required this.data, required this.correctedSymbols});
+  const _DecodedCodeword({
+    required this.data,
+    required this.correctedSymbols,
+    required this.correctedBits,
+  });
 
   final List<int> data;
   final int correctedSymbols;
+  final int correctedBits;
 }
 
 class _GaloisField {

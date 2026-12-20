@@ -121,6 +121,7 @@ void main() {
       expect(codec.encode([]), isEmpty);
       expect(codec.decode([], originalLength: 0), isEmpty);
       expect(codec.decodeDetailed([], originalLength: 0).correctedSymbols, 0);
+      expect(codec.decodeDetailed([], originalLength: 0).correctedBits, 0);
 
       final data = [1, 2, 3, 0xFE];
       final encoded = codec.encode(data);
@@ -132,12 +133,19 @@ void main() {
             .correctedSymbols,
         0,
       );
+      expect(
+        codec
+            .decodeDetailed(encoded, originalLength: data.length)
+            .correctedBits,
+        0,
+      );
     });
 
     test('corrects the full 16-symbol error budget in each block', () {
       final data = List<int>.generate(500, (index) => (index * 37 + 19) & 0xFF);
       final encoded = codec.encode(data);
       expect(encoded, hasLength(3 * ReedSolomonCodec.codewordSymbols));
+      var expectedCorrectedBits = 0;
       for (var block = 0; block < 3; block++) {
         for (
           var error = 0;
@@ -146,7 +154,12 @@ void main() {
         ) {
           final position = (error * 13 + block * 17) % 255;
           final index = block * ReedSolomonCodec.codewordSymbols + position;
-          encoded[index] ^= (error + 1);
+          final errorMask = error + 1;
+          encoded[index] ^= errorMask;
+          expectedCorrectedBits += errorMask
+              .toRadixString(2)
+              .replaceAll('0', '')
+              .length;
         }
       }
 
@@ -156,6 +169,7 @@ void main() {
         result.correctedSymbols,
         3 * ReedSolomonCodec.maxCorrectableSymbols,
       );
+      expect(result.correctedBits, expectedCorrectedBits);
     });
 
     test('rejects an incorrect encoded length and too many symbol errors', () {

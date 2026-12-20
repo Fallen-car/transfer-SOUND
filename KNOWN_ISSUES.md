@@ -22,9 +22,11 @@
 - **Dashboard metrics are incomplete:** live byte/packet progress, speed,
   elapsed/remaining time, mode, retries, sender response timeouts, decoder
   rejects, RS-corrected-symbol counts, a bounded timestamped event log, and a
-  tone-bin SNR estimate are available. The SNR estimator is validated only
-  against synthetic white-noise channels; real-device accuracy and colored
-  noise are unverified. BER, calibrated noise-floor estimates, detailed
+  tone-bin SNR and FEC-corrected-bit-rate estimates are available. The SNR
+  estimator is validated only against synthetic white-noise channels;
+  real-device accuracy and colored noise are unverified. The BER estimate
+  counts corrected bits in successfully decoded codewords and may undercount
+  errors in rejected frames. Calibrated noise-floor estimates, detailed
   CRC-failure categorization, and receive-side throughput timing are not yet
   instrumented. The waveform and spectrogram visualize the captured signal;
   they are not substitutes for those metrics.

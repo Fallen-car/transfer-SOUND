@@ -653,6 +653,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                           rejectedPackets: _activeLink?.rejectedPackets ?? 0,
                           correctedSymbols: _activeLink?.correctedSymbols ?? 0,
                           estimatedSnrDb: _activeLink?.estimatedSnrDb,
+                          estimatedBer: _activeLink?.estimatedBer,
                         ),
                         if (_receiver.receipt case final receipt?) ...[
                           const SizedBox(height: 12),
@@ -737,6 +738,7 @@ class _ReceiveTransferPanel extends StatelessWidget {
     required this.rejectedPackets,
     required this.correctedSymbols,
     required this.estimatedSnrDb,
+    required this.estimatedBer,
   });
 
   final protocol.TransferReceiver receiver;
@@ -744,6 +746,7 @@ class _ReceiveTransferPanel extends StatelessWidget {
   final int rejectedPackets;
   final int correctedSymbols;
   final double? estimatedSnrDb;
+  final double? estimatedBer;
 
   @override
   Widget build(BuildContext context) {
@@ -844,6 +847,12 @@ class _ReceiveTransferPanel extends StatelessWidget {
                     ? '—'
                     : '${estimatedSnrDb!.toStringAsFixed(1)} dB',
               ),
+              _ReceiveMetric(
+                label: 'FEC BER EST.',
+                value: estimatedBer == null
+                    ? '—'
+                    : '${(estimatedBer! * 100).toStringAsFixed(4)}%',
+              ),
               if (rejectedPackets > 0)
                 _ReceiveMetric(
                   label: 'REJECTED',
@@ -863,7 +872,7 @@ class _ReceiveTransferPanel extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Tone-bin estimate; not a calibrated noise-floor measurement.',
+            'SNR uses tone bins. BER counts corrected bits only and may undercount; noise floor is not calibrated.',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: colors.secondary),

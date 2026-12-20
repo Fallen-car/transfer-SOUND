@@ -400,6 +400,7 @@ void main() {
 
     expect(find.text('CHECKSUM VERIFIED'), findsOneWidget);
     expect(find.textContaining('EST. SNR'), findsOneWidget);
+    expect(find.textContaining('FEC BER EST.'), findsOneWidget);
     expect(find.text('Final checksum verified'), findsOneWidget);
     expect(recorded, hasLength(1));
     expect(recorded.single.checksumVerified, isTrue);

@@ -89,14 +89,15 @@ history, and theme settings.
   and checksum-gated result/history. The metadata-only History store is
   connected to both flows. Receive paints a live waveform and spectrogram using
   frequency-band levels computed in the DSP isolate, and reports decoder
-  rejects, corrected symbols, and tone-bin SNR estimates. Both transfer
-  dashboards include a bounded, timestamped event log for handshakes, packet
-  progress, retries, correction/rejection events, and final outcomes. BER,
-  calibrated noise-floor estimates, detailed CRC-failure categorization, and
-  real-device validation remain outstanding. The SNR estimate is tested in
-  simulation only. The Windows file chooser was opened and cancelled without
-  selecting a user file; Receive was visually checked at 1264 x 712 with
-  capture idle.
+  rejects, corrected symbols, tone-bin SNR estimates, and an FEC-corrected-bit
+  rate estimate. Both transfer dashboards include a bounded, timestamped
+  event log for handshakes, packet progress, retries, correction/rejection
+  events, and final outcomes. The BER estimate may undercount errors in
+  rejected frames. Calibrated noise-floor estimates, detailed CRC-failure
+  categorization, and real-device validation remain outstanding. The SNR
+  estimate is tested in simulation only. The Windows file chooser was opened
+  and cancelled without selecting a user file; Receive was visually checked at
+  1264 x 712 with capture idle.
 - Added a pure-Dart audio packet envelope: Safe-mode length/mode header, CRC-16,
   RS-protected MFSK body, and explicit silent guards. It passes synthetic
   leading-silence/noise/echo/clock-drift tests. Incremental sample-stream
@@ -122,7 +123,7 @@ history, and theme settings.
 ### Next
 
 - Finish M5 by implementing or explicitly documenting the remaining dashboard
-  telemetry gaps (including BER, calibrated noise floor, detailed CRC/error
+  telemetry gaps (including calibrated noise floor, detailed CRC/error
   categorization, and receive-side throughput), then review the UI at shipped
   sizes.
 - Continue with chat transport, notifications/background services, and
@@ -195,6 +196,8 @@ history, and theme settings.
 | `git diff --check` | Pass |
 | `flutter build windows --debug` (after SNR instrumentation) | Pass |
 | `flutter build apk --debug` (after SNR instrumentation) | Pass |
+| `flutter test` (after FEC-corrected BER telemetry) | Pass; all 73 tests |
+| `flutter analyze --fatal-infos` (after FEC-corrected BER telemetry) | Pass; no issues |
 | `flutter test test\\widget_test.dart --plain-name 'Receive starts and stops live microphone capture'` | Pass |
 | `flutter test test\\widget_test.dart --plain-name 'Receive displays and saves only checksum-verified files'` | Pass; generated MFSK packet loopback, file content exact, sanitized name, checksum-gated history |
 | `flutter test test\\widget_test.dart --plain-name 'Receive reports denied microphone permission without listening'` | Pass |

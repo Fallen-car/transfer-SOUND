@@ -63,6 +63,7 @@ class _SendScreenState extends State<SendScreen> {
   int _linkRejectedPackets = 0;
   int _linkCorrectedSymbols = 0;
   double? _linkEstimatedSnrDb;
+  double? _linkEstimatedBer;
   int _lastProgressAcknowledged = 0;
   int _lastProgressFailures = 0;
   int _lastProgressTimeouts = 0;
@@ -200,6 +201,7 @@ class _SendScreenState extends State<SendScreen> {
       _linkRejectedPackets = 0;
       _linkCorrectedSymbols = 0;
       _linkEstimatedSnrDb = null;
+      _linkEstimatedBer = null;
       _currentSpeedBitsPerSecond = 0;
       _lastProgressAt = Duration.zero;
       _lastProgressBytes = 0;
@@ -360,6 +362,7 @@ class _SendScreenState extends State<SendScreen> {
     _linkRejectedPackets = link.rejectedPackets;
     _linkCorrectedSymbols = link.correctedSymbols;
     _linkEstimatedSnrDb = link.estimatedSnrDb;
+    _linkEstimatedBer = link.estimatedBer;
     if (_linkRejectedPackets > _lastLoggedRejectedPackets) {
       _eventLog.add(
         TransferLogEntry(
@@ -667,6 +670,7 @@ class _SendScreenState extends State<SendScreen> {
                           rejectedPackets: _linkRejectedPackets,
                           correctedSymbols: _linkCorrectedSymbols,
                           estimatedSnrDb: _linkEstimatedSnrDb,
+                          estimatedBer: _linkEstimatedBer,
                           events: _eventLog,
                         ),
                       ],
@@ -746,6 +750,7 @@ class _TransferProgressPanel extends StatelessWidget {
     required this.rejectedPackets,
     required this.correctedSymbols,
     required this.estimatedSnrDb,
+    required this.estimatedBer,
     required this.events,
   });
 
@@ -758,6 +763,7 @@ class _TransferProgressPanel extends StatelessWidget {
   final int rejectedPackets;
   final int correctedSymbols;
   final double? estimatedSnrDb;
+  final double? estimatedBer;
   final List<TransferLogEntry> events;
 
   @override
@@ -894,11 +900,17 @@ class _TransferProgressPanel extends StatelessWidget {
                     ? '—'
                     : '${estimatedSnrDb!.toStringAsFixed(1)} dB',
               ),
+              _TransferReadout(
+                label: 'FEC BER EST.',
+                value: estimatedBer == null
+                    ? '—'
+                    : '${(estimatedBer! * 100).toStringAsFixed(4)}%',
+              ),
             ],
           ),
           const SizedBox(height: 12),
           Text(
-            'SNR is estimated from decoded tone bins; BER and calibrated noise floor are not measured.',
+            'SNR is estimated from tone bins. BER counts FEC-corrected bits only and may undercount; noise floor is not calibrated.',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: colors.secondary),

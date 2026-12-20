@@ -72,6 +72,8 @@ class AudioTransferLink implements TransferLink {
   bool _disposed = false;
   int _rejectedPackets = 0;
   int _correctedSymbols = 0;
+  int _correctedBits = 0;
+  int _encodedBits = 0;
   double? _estimatedSnrDb;
   var _snrMeasurementCount = 0;
   String? _lastDecodeError;
@@ -80,6 +82,8 @@ class AudioTransferLink implements TransferLink {
   bool get isListening => _listening;
   int get rejectedPackets => _rejectedPackets;
   int get correctedSymbols => _correctedSymbols;
+  double? get estimatedBer =>
+      _encodedBits == 0 ? null : _correctedBits / _encodedBits;
   double? get estimatedSnrDb => _estimatedSnrDb;
   String? get lastDecodeError => _lastDecodeError;
 
@@ -263,6 +267,8 @@ class AudioTransferLink implements TransferLink {
       _spectrumHandler?.call(result.spectrumDbfs);
       for (final packet in result.packets) {
         _correctedSymbols += packet.correctedSymbols;
+        _correctedBits += packet.correctedBits;
+        _encodedBits += packet.encodedBits;
         final packetSnr = packet.estimatedSnrDb;
         if (packetSnr != null) {
           _snrMeasurementCount++;

@@ -34,6 +34,8 @@ void main() {
             reason: mode.name,
           );
           expect(result.packets.single.correctedSymbols, 0);
+          expect(result.packets.single.correctedBits, 0);
+          expect(result.packets.single.estimatedBer, 0);
           expect(result.packets.single.estimatedSnrDb, isNotNull);
           await worker.clearBufferedSamples();
         }
