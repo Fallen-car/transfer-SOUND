@@ -27,11 +27,13 @@ void main() {
           final samples = await worker.encode(frame, mode);
           final result = await worker.addSamples(samples);
           expect(result.packets, hasLength(1), reason: mode.name);
+          expect(result.spectrumDbfs, hasLength(16), reason: mode.name);
           expect(
             result.packets.single.frame.payload,
             frame.payload,
             reason: mode.name,
           );
+          expect(result.packets.single.correctedSymbols, 0);
           await worker.clearBufferedSamples();
         }
       } finally {

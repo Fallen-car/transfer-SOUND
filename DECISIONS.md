@@ -230,3 +230,28 @@ in favor of offline operation, transfer integrity, and small dependencies.
 - **Alternatives:** Automatically write to a fixed directory or trust the full
   remote name as a path. Automatic writes hide the destination; trusting the
   name risks an unsafe save target.
+
+## D-020: Compute receive spectrogram bands in the DSP isolate
+
+- **Decision:** Analyze 16 fixed frequency bands with a windowed Goertzel
+  estimator inside the persistent audio worker, then render the recent dBFS
+  bands as a spectrogram beside the raw waveform.
+- **Why:** The SRS requires both waveform and spectrogram feedback, while
+  keeping spectral work off the UI isolate protects capture responsiveness.
+  The visualization shows measured per-band signal levels; it does not claim
+  calibrated SNR or bit-error rates.
+- **Alternatives:** Compute spectral levels synchronously in the widget or infer
+  SNR/BER from raw microphone level. UI-side analysis competes with rendering;
+  those inferred metrics would not be measurements.
+
+## D-021: Report decoder and sender-response telemetry honestly
+
+- **Decision:** Count Reed-Solomon symbols actually corrected by the packet
+  decoder, packets rejected by the stream decoder, and sender responses that
+  were missing or exceeded their timeout. Do not label these values as BER,
+  SNR, or calibrated noise measurements.
+- **Why:** These counters are directly observable in the current transport
+  and improve the dashboard without implying unmeasured channel quality.
+- **Alternatives:** Estimate BER/SNR from decoder outcomes or microphone
+  amplitude. Such estimates would not satisfy the SRS's measurement
+  requirement and could mislead users.

@@ -71,6 +71,7 @@ void main() {
         packetCount: 1,
         acknowledgedPackets: 1,
         resentPackets: 0,
+        timeouts: 0,
         bytesTransferred: 20,
         checksumVerified: true,
         compressed: false,

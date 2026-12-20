@@ -166,6 +166,7 @@ void main() {
 
       expect(result.status, TransferStatus.sentUnconfirmed);
       expect(result.checksumVerified, isFalse);
+      expect(result.timeouts, greaterThan(0));
       expect(receiver.status, ReceiverStatus.completed);
       expect(receiver.receipt!.payload, payload);
       expect(link.simulatedAirtime, greaterThan(Duration.zero));

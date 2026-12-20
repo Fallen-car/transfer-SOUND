@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../dsp/mfsk.dart';
+import '../dsp/audio_spectrum.dart';
 import '../protocol/frame.dart';
 import 'audio_packet_codec.dart';
 import 'audio_packet_stream_decoder.dart';
@@ -208,11 +209,13 @@ class AudioPacketWorker {
 class AudioPacketWorkerResult {
   const AudioPacketWorkerResult({
     required this.packets,
+    required this.spectrumDbfs,
     required this.rejectedPackets,
     required this.lastError,
   });
 
   final List<AudioPacketDecodeResult> packets;
+  final Float64List spectrumDbfs;
   final int rejectedPackets;
   final String? lastError;
 }
@@ -267,6 +270,10 @@ void _audioPacketWorkerMain(_AudioPacketWorkerBootstrap bootstrap) {
           }
           result = AudioPacketWorkerResult(
             packets: decoder.addPackets(samples),
+            spectrumDbfs: const AudioSpectrumAnalyzer().analyzeDbfs(
+              samples,
+              sampleRate: bootstrap.sampleRate,
+            ),
             rejectedPackets: decoder.rejectedPackets,
             lastError: decoder.lastError,
           );

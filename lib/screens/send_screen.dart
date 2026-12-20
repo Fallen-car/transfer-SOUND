@@ -59,6 +59,7 @@ class _SendScreenState extends State<SendScreen> {
   Duration _lastProgressAt = Duration.zero;
   int _lastProgressBytes = 0;
   int _linkRejectedPackets = 0;
+  int _linkCorrectedSymbols = 0;
   double _currentSpeedBitsPerSecond = 0;
   bool _sending = false;
   bool _cancelling = false;
@@ -189,6 +190,7 @@ class _SendScreenState extends State<SendScreen> {
       _transferError = null;
       _historyWarning = null;
       _linkRejectedPackets = 0;
+      _linkCorrectedSymbols = 0;
       _currentSpeedBitsPerSecond = 0;
       _lastProgressAt = Duration.zero;
       _lastProgressBytes = 0;
@@ -198,23 +200,25 @@ class _SendScreenState extends State<SendScreen> {
     _cancellation = protocol.TransferCancellation();
     try {
       final payload = await _readPayload();
-      link = AudioTransferLink(audio: widget.audio);
-      _activeLink = link;
-      await link.start();
-      await link.setMode(_protocolMode);
+      final activeLink = AudioTransferLink(audio: widget.audio);
+      link = activeLink;
+      _activeLink = activeLink;
+      await activeLink.start();
+      await activeLink.setMode(_protocolMode);
       _stopwatch
         ..reset()
         ..start();
       _elapsedTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
         if (!mounted) return;
         setState(() {
-          _linkRejectedPackets = link?.rejectedPackets ?? 0;
+          _linkRejectedPackets = activeLink.rejectedPackets;
+          _linkCorrectedSymbols = activeLink.correctedSymbols;
         });
       });
 
       final result = await const protocol.ReliableTransferSender().send(
         payload,
-        link: link,
+        link: activeLink,
         kind: _contentKind == _SendContentKind.text
             ? protocol.TransferContentKind.text
             : protocol.TransferContentKind.file,
@@ -223,12 +227,16 @@ class _SendScreenState extends State<SendScreen> {
             ? 'text/plain'
             : 'application/octet-stream',
         initialMode: _protocolMode,
-        responseTimeout: link.recommendedResponseTimeout,
+        responseTimeout: activeLink.recommendedResponseTimeout,
         cancellation: _cancellation,
         onProgress: _onProgress,
       );
       if (!mounted) return;
-      setState(() => _result = result);
+      setState(() {
+        _result = result;
+        _linkRejectedPackets = activeLink.rejectedPackets;
+        _linkCorrectedSymbols = activeLink.correctedSymbols;
+      });
 
       try {
         final entry = TransferHistoryEntry.fromResult(
@@ -563,6 +571,7 @@ class _SendScreenState extends State<SendScreen> {
                           currentSpeed: _currentSpeedBitsPerSecond,
                           averageSpeed: _averageSpeedBitsPerSecond,
                           rejectedPackets: _linkRejectedPackets,
+                          correctedSymbols: _linkCorrectedSymbols,
                         ),
                       ],
                       if (_transferError case final error?) ...[
@@ -638,6 +647,7 @@ class _TransferProgressPanel extends StatelessWidget {
     required this.currentSpeed,
     required this.averageSpeed,
     required this.rejectedPackets,
+    required this.correctedSymbols,
   });
 
   final protocol.TransferProgress? progress;
@@ -646,6 +656,7 @@ class _TransferProgressPanel extends StatelessWidget {
   final double currentSpeed;
   final double averageSpeed;
   final int rejectedPackets;
+  final int correctedSymbols;
 
   @override
   Widget build(BuildContext context) {
@@ -660,6 +671,7 @@ class _TransferProgressPanel extends StatelessWidget {
         result?.acknowledgedPackets ?? progress?.acknowledgedPackets ?? 0;
     final failedPackets = progress?.failedPackets ?? 0;
     final resentPackets = result?.resentPackets ?? progress?.resentPackets ?? 0;
+    final timeouts = result?.timeouts ?? progress?.timeouts ?? 0;
     final mode = progress?.mode ?? result?.mode;
     final verified = result?.checksumVerified ?? false;
     final remaining = (totalBytes - bytes).clamp(0, totalBytes).toInt();
@@ -763,15 +775,20 @@ class _TransferProgressPanel extends StatelessWidget {
                 label: 'PACKETS · OK / FAILED / RESENT',
                 value: '$acknowledged / $failedPackets / $resentPackets',
               ),
+              _TransferReadout(label: 'TIMEOUTS', value: '$timeouts'),
               _TransferReadout(
                 label: 'AUDIO PACKETS REJECTED',
                 value: '$rejectedPackets',
+              ),
+              _TransferReadout(
+                label: 'RS CORRECTED SYMBOLS',
+                value: '$correctedSymbols',
               ),
             ],
           ),
           const SizedBox(height: 12),
           Text(
-            'SNR, BER, corrected-symbol counts, and waveform telemetry are not yet instrumented.',
+            'SNR, BER, and a calibrated noise-floor estimate are not yet instrumented.',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: colors.secondary),

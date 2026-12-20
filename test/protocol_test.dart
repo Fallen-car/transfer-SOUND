@@ -120,11 +120,18 @@ void main() {
     test('encodes and decodes empty and short inputs', () {
       expect(codec.encode([]), isEmpty);
       expect(codec.decode([], originalLength: 0), isEmpty);
+      expect(codec.decodeDetailed([], originalLength: 0).correctedSymbols, 0);
 
       final data = [1, 2, 3, 0xFE];
       final encoded = codec.encode(data);
       expect(encoded, hasLength(ReedSolomonCodec.codewordSymbols));
       expect(codec.decode(encoded, originalLength: data.length), data);
+      expect(
+        codec
+            .decodeDetailed(encoded, originalLength: data.length)
+            .correctedSymbols,
+        0,
+      );
     });
 
     test('corrects the full 16-symbol error budget in each block', () {
@@ -143,7 +150,12 @@ void main() {
         }
       }
 
-      expect(codec.decode(encoded, originalLength: data.length), data);
+      final result = codec.decodeDetailed(encoded, originalLength: data.length);
+      expect(result.bytes, data);
+      expect(
+        result.correctedSymbols,
+        3 * ReedSolomonCodec.maxCorrectableSymbols,
+      );
     });
 
     test('rejects an incorrect encoded length and too many symbol errors', () {

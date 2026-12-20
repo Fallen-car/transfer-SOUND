@@ -13,6 +13,7 @@ typedef AudioFrameHandler = FutureOr<SoundFrame?> Function(SoundFrame frame);
 typedef AudioPacketHandler =
     FutureOr<SoundFrame?> Function(AudioPacketDecodeResult packet);
 typedef AudioSamplesHandler = void Function(Float32List samples);
+typedef AudioSpectrumHandler = void Function(Float64List spectrumDbfs);
 
 class AudioLinkError {
   const AudioLinkError({required this.error, required this.stackTrace});
@@ -28,12 +29,14 @@ class AudioTransferLink implements TransferLink {
     AudioFrameHandler? onFrame,
     AudioPacketHandler? onPacket,
     AudioSamplesHandler? onSamples,
+    AudioSpectrumHandler? onSpectrum,
     this.sampleRate = audioSampleRate,
     this.turnaroundDelay = const Duration(milliseconds: 100),
   }) : _audio = audio,
        _onFrame = onFrame,
        _onPacket = onPacket,
        _samplesHandler = onSamples,
+       _spectrumHandler = onSpectrum,
        _worker = AudioPacketWorker(codec: codec, sampleRate: sampleRate) {
     if (turnaroundDelay < Duration.zero) {
       throw ArgumentError.value(turnaroundDelay, 'turnaroundDelay');
@@ -47,6 +50,7 @@ class AudioTransferLink implements TransferLink {
   final AudioFrameHandler? _onFrame;
   final AudioPacketHandler? _onPacket;
   final AudioSamplesHandler? _samplesHandler;
+  final AudioSpectrumHandler? _spectrumHandler;
   final AudioPacketWorker _worker;
   final int sampleRate;
   final Duration turnaroundDelay;
@@ -67,11 +71,13 @@ class AudioTransferLink implements TransferLink {
   bool _processingRequests = false;
   bool _disposed = false;
   int _rejectedPackets = 0;
+  int _correctedSymbols = 0;
   String? _lastDecodeError;
 
   Stream<AudioLinkError> get errors => _errorController.stream;
   bool get isListening => _listening;
   int get rejectedPackets => _rejectedPackets;
+  int get correctedSymbols => _correctedSymbols;
   String? get lastDecodeError => _lastDecodeError;
 
   Duration get recommendedResponseTimeout => switch (_mode) {
@@ -251,7 +257,9 @@ class AudioTransferLink implements TransferLink {
       final result = await _worker.addSamples(samples);
       _rejectedPackets = result.rejectedPackets;
       _lastDecodeError = result.lastError;
+      _spectrumHandler?.call(result.spectrumDbfs);
       for (final packet in result.packets) {
+        _correctedSymbols += packet.correctedSymbols;
         final frame = packet.frame;
         final handler = _onFrame;
         if (handler == null && _onPacket == null) {

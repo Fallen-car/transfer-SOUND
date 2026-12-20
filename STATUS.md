@@ -80,18 +80,19 @@ history, and theme settings.
   release, and ABI-split release builds pass. Real hardware and Linux operation
   remain unverified.
 - M5 is active: Settings exposes speaker selection, volume, test tone,
-- M5 is active: Settings exposes speaker selection, volume, test tone,
   microphone device refresh, and calibration. Receive starts/stops the
   microphone, displays a live waveform and level, decodes protocol packets in
   the worker isolate, reports transfer progress, displays text only after
   checksum verification, and saves verified files through the native picker.
   Send transmits 4 KiB text or files up to 100 KiB with progress, cancellation,
-  live speed/time/packet reporting, and checksum-gated result/history. The
-  metadata-only History store is connected to both flows. SNR, BER,
-  corrected-symbol counts, timeout details, waveform/spectrum dashboard
-  telemetry, and real-device validation remain outstanding. The Windows file
-  chooser was opened and cancelled without selecting a user file; the Send
-  screen was visually checked at 1264 x 712.
+  live speed/time/packet reporting, timeout counts, RS-corrected-symbol counts,
+  and checksum-gated result/history. The metadata-only History store is
+  connected to both flows. Receive paints a live waveform and spectrogram using
+  frequency-band levels computed in the DSP isolate, and reports decoder
+  rejects and corrected symbols. SNR, BER, calibrated noise-floor estimates,
+  richer error/event reporting, and real-device validation remain outstanding.
+  The Windows file chooser was opened and cancelled without selecting a user
+  file; Receive was visually checked at 1264 x 712 with capture idle.
 - Added a pure-Dart audio packet envelope: Safe-mode length/mode header, CRC-16,
   RS-protected MFSK body, and explicit silent guards. It passes synthetic
   leading-silence/noise/echo/clock-drift tests. Incremental sample-stream
@@ -117,7 +118,8 @@ history, and theme settings.
 ### Next
 
 - Finish M5 by implementing or explicitly documenting the remaining dashboard
-  telemetry gaps, then review the UI at shipped sizes.
+  telemetry gaps (including SNR, BER, calibrated noise floor, and richer
+  error/event reporting), then review the UI at shipped sizes.
 - Continue with chat transport, notifications/background services, and
   interruption/privacy hardening in M6–M8.
 - Keep transfer success gated on final checksum verification; do not present
@@ -163,6 +165,18 @@ history, and theme settings.
 | `flutter build windows --debug` (after live Send/Receive integration) | Pass |
 | `flutter build apk --debug` (after live Send/Receive integration) | Pass |
 | Windows UI visual check | Pass at 1264 × 712; Receive empty/listening state inspected; microphone was not activated |
+| `flutter test` (after spectrogram integration) | Pass; all 72 tests |
+| `flutter analyze --fatal-infos` (after spectrogram integration) | Pass; no issues |
+| `dart format --set-exit-if-changed lib test tool` (after spectrogram integration) | Pass |
+| `flutter build windows --debug` (after spectrogram integration) | Pass |
+| `flutter build apk --debug` (after spectrogram integration) | Pass |
+| `flutter test test\\audio_spectrum_test.dart` | Pass; known-tone dBFS estimate, silence floor, unsupported sample-rate rejection |
+| Windows Receive UI visual check (after spectrogram integration) | Pass at 1264 × 712; blank spectrogram placeholder renders at idle; microphone was not activated |
+| `flutter test` (after timeout and RS correction telemetry) | Pass; all 72 tests, including exact 100 KiB audio-link transfer, one-way timeout reporting, and verified file receipt |
+| `flutter analyze --fatal-infos` (after timeout and RS correction telemetry) | Pass; no issues |
+| `dart format --set-exit-if-changed lib test` and `git diff --check` | Pass |
+| `flutter build windows --debug` (after timeout and RS correction telemetry) | Pass |
+| `flutter build apk --debug` (after timeout and RS correction telemetry) | Pass |
 | `flutter test test\\widget_test.dart --plain-name 'Receive starts and stops live microphone capture'` | Pass |
 | `flutter test test\\widget_test.dart --plain-name 'Receive displays and saves only checksum-verified files'` | Pass; generated MFSK packet loopback, file content exact, sanitized name, checksum-gated history |
 | `flutter test test\\widget_test.dart --plain-name 'Receive reports denied microphone permission without listening'` | Pass |

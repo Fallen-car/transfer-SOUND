@@ -139,14 +139,15 @@ class AudioPacketCodec {
       sampleRate: header.sampleRate,
       searchStartSample: bodySearchStart,
     );
-    final frameBytes = fec.decode(
+    final fecResult = fec.decodeDetailed(
       encodedFrame.bytes,
       originalLength: header.frameLength,
     );
     return AudioPacketDecodeResult(
-      frame: SoundFrame.decode(frameBytes),
+      frame: SoundFrame.decode(fecResult.bytes),
       mode: header.mode,
       samplesConsumed: encodedFrame.samplesConsumed + guardSamples,
+      correctedSymbols: fecResult.correctedSymbols,
     );
   }
 
@@ -220,9 +221,11 @@ class AudioPacketDecodeResult {
     required this.frame,
     required this.mode,
     required this.samplesConsumed,
+    required this.correctedSymbols,
   });
 
   final SoundFrame frame;
   final MfsKMode mode;
   final int samplesConsumed;
+  final int correctedSymbols;
 }

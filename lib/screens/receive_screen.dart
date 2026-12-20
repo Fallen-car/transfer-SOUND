@@ -35,9 +35,11 @@ class ReceiveScreen extends StatefulWidget {
 
 class _ReceiveScreenState extends State<ReceiveScreen> {
   static const _waveformLimit = 256;
+  static const _spectrogramFrameLimit = 48;
 
   StreamSubscription<AudioLinkError>? _errorSubscription;
   final List<double> _waveform = [];
+  final List<Float64List> _spectrogramFrames = [];
   protocol.TransferReceiver _receiver = protocol.TransferReceiver();
   AudioTransferLink? _activeLink;
   double _inputLevelDbfs = -120;
@@ -60,6 +62,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       _historyWarning = null;
       _saveMessage = null;
       _waveform.clear();
+      _spectrogramFrames.clear();
       _inputLevelDbfs = -120;
       _receiver = protocol.TransferReceiver();
       _receivedMode = null;
@@ -71,6 +74,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       audio: widget.audio,
       onPacket: (packet) => _handlePacket(receiver, packet),
       onSamples: _onSamples,
+      onSpectrum: _onSpectrum,
     );
     _activeLink = link;
     _errorSubscription = link.errors.listen(
@@ -117,6 +121,20 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       _waveform.removeRange(0, _waveform.length - _waveformLimit);
     }
     _inputLevelDbfs = dbfs;
+    final now = DateTime.now();
+    if (now.difference(_lastUiUpdate) < const Duration(milliseconds: 50)) {
+      return;
+    }
+    _lastUiUpdate = now;
+    setState(() {});
+  }
+
+  void _onSpectrum(Float64List spectrumDbfs) {
+    if (!mounted) return;
+    _spectrogramFrames.add(Float64List.fromList(spectrumDbfs));
+    if (_spectrogramFrames.length > _spectrogramFrameLimit) {
+      _spectrogramFrames.removeAt(0);
+    }
     final now = DateTime.now();
     if (now.difference(_lastUiUpdate) < const Duration(milliseconds: 50)) {
       return;
@@ -414,6 +432,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                                 );
                                 final levelText = Text(
                                   '${_inputLevelDbfs.toStringAsFixed(1)} dBFS',
+                                  key: const ValueKey<String>(
+                                    'receive-input-level',
+                                  ),
                                   style: Theme.of(context).textTheme.labelMedium
                                       ?.copyWith(fontFamily: 'monospace'),
                                 );
@@ -457,6 +478,39 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                                               ),
                                         )
                                       : null,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Semantics(
+                              label: 'Live microphone spectrogram in dBFS',
+                              child: SizedBox(
+                                height: 88,
+                                width: double.infinity,
+                                child: CustomPaint(
+                                  painter: _SpectrogramPainter(
+                                    frames: List<Float64List>.unmodifiable(
+                                      _spectrogramFrames,
+                                    ),
+                                    background: colors.surfaceRaised,
+                                    gridColor: colors.outline,
+                                    signalColor: colors.accent,
+                                  ),
+                                  child: Center(
+                                    child: _spectrogramFrames.isEmpty
+                                        ? Text(
+                                            'LIVE SPECTROGRAM · dBFS',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color: colors.secondary,
+                                                  fontFamily: 'monospace',
+                                                  letterSpacing: 0.6,
+                                                ),
+                                          )
+                                        : null,
+                                  ),
                                 ),
                               ),
                             ),
@@ -517,6 +571,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                           receiver: _receiver,
                           mode: _receivedMode,
                           rejectedPackets: _activeLink?.rejectedPackets ?? 0,
+                          correctedSymbols: _activeLink?.correctedSymbols ?? 0,
                         ),
                         if (_receiver.receipt case final receipt?) ...[
                           const SizedBox(height: 12),
@@ -595,11 +650,13 @@ class _ReceiveTransferPanel extends StatelessWidget {
     required this.receiver,
     required this.mode,
     required this.rejectedPackets,
+    required this.correctedSymbols,
   });
 
   final protocol.TransferReceiver receiver;
   final MfsKMode? mode;
   final int rejectedPackets;
+  final int correctedSymbols;
 
   @override
   Widget build(BuildContext context) {
@@ -699,6 +756,11 @@ class _ReceiveTransferPanel extends StatelessWidget {
                   label: 'REJECTED',
                   value: '$rejectedPackets packets',
                 ),
+              if (correctedSymbols > 0)
+                _ReceiveMetric(
+                  label: 'RS CORRECTED',
+                  value: '$correctedSymbols symbols',
+                ),
               if (receiver.resentPackets > 0)
                 _ReceiveMetric(
                   label: 'DUPLICATES',
@@ -742,6 +804,66 @@ class _ReceiveMetric extends StatelessWidget {
       ],
     );
   }
+}
+
+class _SpectrogramPainter extends CustomPainter {
+  const _SpectrogramPainter({
+    required this.frames,
+    required this.background,
+    required this.gridColor,
+    required this.signalColor,
+  });
+
+  final List<Float64List> frames;
+  final Color background;
+  final Color gridColor;
+  final Color signalColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = background);
+    if (frames.isEmpty) return;
+
+    final binCount = frames.first.length;
+    final frameWidth = size.width / frames.length;
+    final binHeight = size.height / binCount;
+    for (var frameIndex = 0; frameIndex < frames.length; frameIndex++) {
+      final values = frames[frameIndex];
+      final left = frameIndex * frameWidth;
+      for (var bin = 0; bin < values.length; bin++) {
+        final intensity = ((values[bin] + 90) / 75).clamp(0.0, 1.0);
+        final color = Color.lerp(background, signalColor, intensity)!;
+        canvas.drawRect(
+          Rect.fromLTWH(
+            left,
+            size.height - (bin + 1) * binHeight,
+            frameWidth + 0.5,
+            binHeight + 0.5,
+          ),
+          Paint()..color = color,
+        );
+      }
+    }
+
+    final grid = Paint()
+      ..color = gridColor.withValues(alpha: 0.5)
+      ..strokeWidth = 1;
+    for (var division = 1; division < 4; division++) {
+      final y = size.height * division / 4;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+    for (var division = 1; division < 4; division++) {
+      final x = size.width * division / 4;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpectrogramPainter oldDelegate) =>
+      oldDelegate.frames != frames ||
+      oldDelegate.background != background ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.signalColor != signalColor;
 }
 
 class _WaveformPainter extends CustomPainter {

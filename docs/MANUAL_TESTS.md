@@ -16,8 +16,8 @@ real-world throughput.
    **Calibrate**. Confirm a dBFS result appears. Repeat with the speaker muted;
    the measured tone level should fall substantially.
 5. Open **Receive**, choose **Start Listening**, and verify the OS microphone
-   indicator appears, the waveform/input meter responds to sound, and **Stop
-   Listening** removes the active indicator.
+   indicator appears, the waveform, input meter, and spectrogram respond to
+   sound, and **Stop Listening** removes the active indicator.
 6. Attempt to leave Receive while listening. Confirm capture stops before the
    screen closes.
 7. With a second supported device, run the two-device acoustic acceptance steps

@@ -22,6 +22,15 @@ class ReedSolomonCodec {
   }
 
   List<int> decode(List<int> encoded, {required int originalLength}) {
+    return List<int>.of(
+      decodeDetailed(encoded, originalLength: originalLength).bytes,
+    );
+  }
+
+  ReedSolomonDecodeResult decodeDetailed(
+    List<int> encoded, {
+    required int originalLength,
+  }) {
     if (originalLength < 0) {
       throw RangeError.value(originalLength, 'originalLength');
     }
@@ -35,15 +44,20 @@ class ReedSolomonCodec {
       );
     }
     final decoded = <int>[];
+    var correctedSymbols = 0;
     var remaining = originalLength;
     for (var offset = 0; offset < encoded.length; offset += codewordSymbols) {
       final block = encoded.sublist(offset, offset + codewordSymbols);
-      final data = _decodeBlock(block);
+      final result = _decodeBlock(block);
       final blockLength = remaining.clamp(0, dataSymbols);
-      decoded.addAll(data.take(blockLength));
+      decoded.addAll(result.data.take(blockLength));
+      correctedSymbols += result.correctedSymbols;
       remaining -= blockLength;
     }
-    return decoded;
+    return ReedSolomonDecodeResult(
+      bytes: decoded,
+      correctedSymbols: correctedSymbols,
+    );
   }
 
   List<int> _encodeBlock(List<int> data) {
@@ -59,10 +73,13 @@ class ReedSolomonCodec {
     return [...data, ...remainder];
   }
 
-  List<int> _decodeBlock(List<int> codeword) {
+  _DecodedCodeword _decodeBlock(List<int> codeword) {
     final syndromes = _calculateSyndromes(codeword);
     if (syndromes.every((syndrome) => syndrome == 0)) {
-      return codeword.take(dataSymbols).toList();
+      return _DecodedCodeword(
+        data: codeword.take(dataSymbols).toList(),
+        correctedSymbols: 0,
+      );
     }
 
     final locator = _findErrorLocator(syndromes);
@@ -93,7 +110,10 @@ class ReedSolomonCodec {
     if (_calculateSyndromes(codeword).any((syndrome) => syndrome != 0)) {
       throw const FormatException('Reed-Solomon correction failed');
     }
-    return codeword.take(dataSymbols).toList();
+    return _DecodedCodeword(
+      data: codeword.take(dataSymbols).toList(),
+      correctedSymbols: positions.length,
+    );
   }
 
   static List<int> _calculateSyndromes(List<int> codeword) {
@@ -240,6 +260,23 @@ class ReedSolomonCodec {
       }
     }
   }
+}
+
+class ReedSolomonDecodeResult {
+  ReedSolomonDecodeResult({
+    required List<int> bytes,
+    required this.correctedSymbols,
+  }) : bytes = List<int>.unmodifiable(bytes);
+
+  final List<int> bytes;
+  final int correctedSymbols;
+}
+
+class _DecodedCodeword {
+  const _DecodedCodeword({required this.data, required this.correctedSymbols});
+
+  final List<int> data;
+  final int correctedSymbols;
 }
 
 class _GaloisField {

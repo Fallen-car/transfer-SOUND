@@ -44,6 +44,7 @@ void main() {
     await tester.tap(find.text('RECEIVE'));
     await tester.pumpAndSettle();
     expect(find.text('Ready when the audio link is.'), findsOneWidget);
+    expect(find.text('LIVE SPECTROGRAM · dBFS'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -284,7 +285,10 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.textContaining('dBFS'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('receive-input-level')),
+      findsOneWidget,
+    );
     expect(find.text('STOP LISTENING'), findsOneWidget);
 
     final toggleButton = find.byKey(

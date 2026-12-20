@@ -211,6 +211,7 @@ class TransferProgress {
     required this.mode,
     required this.failedPackets,
     required this.resentPackets,
+    required this.timeouts,
   });
 
   final int acknowledgedPackets;
@@ -220,6 +221,7 @@ class TransferProgress {
   final TransferMode mode;
   final int failedPackets;
   final int resentPackets;
+  final int timeouts;
 }
 
 class TransferResult {
@@ -230,6 +232,7 @@ class TransferResult {
     required this.packetCount,
     required this.acknowledgedPackets,
     required this.resentPackets,
+    required this.timeouts,
     required this.bytesTransferred,
     required this.checksumVerified,
     required this.compressed,
@@ -241,6 +244,7 @@ class TransferResult {
   final int packetCount;
   final int acknowledgedPackets;
   final int resentPackets;
+  final int timeouts;
   final int bytesTransferred;
   final bool checksumVerified;
   final bool compressed;
@@ -383,6 +387,7 @@ class ReliableTransferSender {
       await link.transmit(hello);
       metrics.framesSent++;
       final response = await _receive(link, responseTimeout);
+      if (response == null) metrics.timeouts++;
       if (_isAcknowledgement(response, hello, session)) {
         handshakeComplete = true;
         break;
@@ -481,6 +486,7 @@ class ReliableTransferSender {
           mode: controller.mode,
           failedPackets: metrics.failedPackets,
           resentPackets: metrics.resentPackets,
+          timeouts: metrics.timeouts,
         ),
       );
     }
@@ -566,6 +572,7 @@ class ReliableTransferSender {
               mode: TransferMode.safe,
               failedPackets: metrics.failedPackets,
               resentPackets: metrics.resentPackets,
+              timeouts: metrics.timeouts,
             ),
           );
         }
@@ -615,6 +622,7 @@ class ReliableTransferSender {
       await link.transmit(frame);
       metrics.framesSent++;
       final response = await _receive(link, responseTimeout);
+      if (response == null) metrics.timeouts++;
       if (_isAcknowledgement(response, frame, session)) {
         if (isDataPacket) {
           metrics.acknowledgedPackets++;
@@ -671,6 +679,7 @@ class ReliableTransferSender {
       packetCount: metadata.packetCount,
       acknowledgedPackets: metrics.acknowledgedPackets,
       resentPackets: metrics.resentPackets,
+      timeouts: metrics.timeouts,
       bytesTransferred: bytesTransferred,
       checksumVerified: checksumVerified,
       compressed: metadata.isCompressed,
@@ -1085,6 +1094,7 @@ class _TransferMetrics {
   int framesSent = 0;
   int failedPackets = 0;
   int resentPackets = 0;
+  int timeouts = 0;
   int acknowledgedPackets = 0;
 }
 
