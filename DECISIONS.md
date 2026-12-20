@@ -179,8 +179,8 @@ in favor of offline operation, transfer integrity, and small dependencies.
   count without guessing, and the header CRC rejects corrupted lengths.
 - **Alternatives:** Guess every possible body length or infer it from audio
   duration. Both require repeated demodulation and are more sensitive to noise,
-  leading silence, and clock drift. The two-burst envelope is a testable
-  integration step; it is not yet a streaming `TransferLink` or hardware
+  leading silence, and clock drift. Incremental sample-stream framing and a
+  software `TransferLink` have since been added; neither constitutes hardware
   validation.
 
 ## D-016: Keep transfer history local and metadata-only
@@ -195,3 +195,15 @@ in favor of offline operation, transfer integrity, and small dependencies.
 - **Alternatives:** Store payloads in the history database or report all
   attempted sends as successful. Both retain unnecessary user content or
   misrepresent delivery integrity.
+
+## D-017: Run live packet DSP in a persistent isolate
+
+- **Decision:** The audio `TransferLink` uses a persistent pure-Dart isolate
+  for packet encoding and incremental stream decoding. Keep the worker
+  independent of Flutter and surface worker/audio failures to the link.
+- **Why:** The SRS requires DSP away from the UI thread to avoid audio glitches.
+  A persistent worker avoids starting an isolate for every audio chunk.
+- **Alternatives:** Run DSP synchronously in the UI isolate or spawn an isolate
+  per chunk. The first can block UI/audio handling; the second adds avoidable
+  startup and data-copy overhead. Real-device latency and backlog behavior
+  still require hardware measurement.

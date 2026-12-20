@@ -100,18 +100,69 @@ class MfsKModem {
     return samples;
   }
 
+  int waveformSampleCount(
+    int byteLength,
+    MfsKMode mode, {
+    int sampleRate = defaultSampleRate,
+  }) {
+    _validateSampleRate(sampleRate);
+    if (byteLength < 0) {
+      throw RangeError.value(byteLength, 'byteLength');
+    }
+    final dataSymbolCount = (byteLength * 8 + 1) ~/ MfsKMode.bitsPerSymbol;
+    final pilotCount = dataSymbolCount == 0
+        ? 0
+        : (dataSymbolCount - 1) ~/ _timingPilotInterval;
+    final symbolCount =
+        _training.length + dataSymbolCount + pilotCount * _timingPilot.length;
+    return (symbolCount + 1) * mode.samplesPerSymbol(sampleRate);
+  }
+
+  int minimumTrainingSampleCount(
+    MfsKMode mode, {
+    int sampleRate = defaultSampleRate,
+  }) {
+    _validateSampleRate(sampleRate);
+    return _training.length * mode.samplesPerSymbol(sampleRate);
+  }
+
+  int findTrainingStart(
+    List<double> samples,
+    MfsKMode mode, {
+    int sampleRate = defaultSampleRate,
+    int searchStartSample = 0,
+    int? searchEndSample,
+  }) {
+    _validateSampleRate(sampleRate);
+    if (searchStartSample < 0) {
+      throw RangeError.value(searchStartSample, 'searchStartSample');
+    }
+    if (searchEndSample != null && searchEndSample <= searchStartSample) {
+      throw RangeError.value(searchEndSample, 'searchEndSample');
+    }
+    return _findSync(
+      samples,
+      mode,
+      sampleRate,
+      searchStartSample: searchStartSample,
+      searchEndSample: searchEndSample,
+    );
+  }
+
   List<int> demodulate(
     List<double> samples,
     MfsKMode mode, {
     required int expectedByteLength,
     int sampleRate = defaultSampleRate,
     int searchStartSample = 0,
+    int? searchEndSample,
   }) => demodulateDetailed(
     samples,
     mode,
     expectedByteLength: expectedByteLength,
     sampleRate: sampleRate,
     searchStartSample: searchStartSample,
+    searchEndSample: searchEndSample,
   ).bytes.toList();
 
   MfsKDecodeResult demodulateDetailed(
@@ -120,6 +171,7 @@ class MfsKModem {
     required int expectedByteLength,
     int sampleRate = defaultSampleRate,
     int searchStartSample = 0,
+    int? searchEndSample,
   }) {
     _validateSampleRate(sampleRate);
     if (expectedByteLength < 0) {
@@ -128,9 +180,16 @@ class MfsKModem {
     if (searchStartSample < 0) {
       throw RangeError.value(searchStartSample, 'searchStartSample');
     }
+    if (searchEndSample != null && searchEndSample <= searchStartSample) {
+      throw RangeError.value(searchEndSample, 'searchEndSample');
+    }
     final samplesPerSymbol = mode.samplesPerSymbol(sampleRate);
     final dataSymbolCount = (expectedByteLength * 8 + 1) ~/ 2;
-    final requiredSymbols = _training.length + dataSymbolCount;
+    final pilotCount = dataSymbolCount == 0
+        ? 0
+        : (dataSymbolCount - 1) ~/ _timingPilotInterval;
+    final requiredSymbols =
+        _training.length + dataSymbolCount + pilotCount * _timingPilot.length;
     final requiredSamples = requiredSymbols * samplesPerSymbol;
     if (samples.length < requiredSamples) {
       throw const FormatException('Audio frame is truncated');
@@ -140,7 +199,11 @@ class MfsKModem {
       mode,
       sampleRate,
       searchStartSample: searchStartSample,
+      searchEndSample: searchEndSample,
     );
+    if (samples.length < syncStart + requiredSamples) {
+      throw const FormatException('Audio frame after sync is truncated');
+    }
     var dataStart = syncStart + _training.length * samplesPerSymbol;
     final decoded = List<int>.filled(expectedByteLength, 0);
     var decodedSymbols = 0;
@@ -185,7 +248,11 @@ class MfsKModem {
         dataStart = pilotStart + _timingPilot.length * samplesPerSymbol;
       }
     }
-    return MfsKDecodeResult(bytes: decoded, trainingStartSample: syncStart);
+    return MfsKDecodeResult(
+      bytes: decoded,
+      trainingStartSample: syncStart,
+      samplesConsumed: dataStart,
+    );
   }
 
   int _findTimingPilot(
@@ -229,12 +296,16 @@ class MfsKModem {
     MfsKMode mode,
     int sampleRate, {
     int searchStartSample = 0,
+    int? searchEndSample,
   }) {
     final samplesPerSymbol = mode.samplesPerSymbol(sampleRate);
     final syncSamples = _training.length * samplesPerSymbol;
     final lastOffset = math.min(
-      samples.length - syncSamples,
-      searchStartSample + sampleRate * maxSyncSearchSeconds,
+      math.min(
+        samples.length - syncSamples,
+        searchStartSample + sampleRate * maxSyncSearchSeconds,
+      ),
+      (searchEndSample ?? samples.length) - 1,
     );
     if (searchStartSample > lastOffset) {
       throw const FormatException('Audio is too short to contain a sync word');
@@ -419,8 +490,10 @@ class MfsKDecodeResult {
   MfsKDecodeResult({
     required List<int> bytes,
     required this.trainingStartSample,
+    required this.samplesConsumed,
   }) : bytes = List<int>.unmodifiable(bytes);
 
   final List<int> bytes;
   final int trainingStartSample;
+  final int samplesConsumed;
 }

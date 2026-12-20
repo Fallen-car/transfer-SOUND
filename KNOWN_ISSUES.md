@@ -3,9 +3,15 @@
 - **No hardware verification:** microphone capture, speaker playback, runtime
   permission prompts, device switching, calibration accuracy, acoustic
   throughput, and real transfer integrity have not been tested on physical
-  devices. Receive can monitor raw microphone levels, and the packet envelope
-  passes generated-sample tests, but streaming demodulation and a live audio
-  `TransferLink` are not connected to it or to Send.
+  devices. The isolated streaming decoder and audio `TransferLink` pass a
+  software duplex-loopback test, but are not connected to Send or Receive, and
+  software playback does not simulate real microphone/speaker timing.
+- **Noisy stream-decoder coverage is limited:** two consecutive packets pass
+  short continuous-channel tests at 15, 18, and 24 dB SNR with echo, leading
+  silence, and clock drift up to +/-2,500 ppm. A prior test that applied
+  independent channel distortions to each packet failed header CRC-16; that
+  discontinuous setup is not representative of a continuous clock/channel.
+  Longer noisy transfers and randomized conditions remain unverified.
 - **Linux unverified:** this project has not been built or run on Linux. With
   the selected `record` Linux backend, capture may require the PulseAudio /
   PipeWire utilities `parecord`, `pactl`, and `ffmpeg`.

@@ -11,7 +11,8 @@ transfer simulator verified an exact 102,400-byte two-way transfer with retries.
 A second end-to-end simulation passed that payload through generated MFSK audio
 packets at 18 dB, including one retry and final CRC-32 verification. These are
 software simulation results only. Settings and Receive expose real audio-device
-controls and a live microphone monitor, but modulation is not connected to the
+controls and a live microphone monitor. A streaming audio transfer link now
+passes an isolated software loopback test, but it is not connected to the app
 UI and no physical acoustic transfer has been performed.
 
 ## Plan and milestone tracking
@@ -91,8 +92,19 @@ history, and theme settings.
   selecting a user file; the Send screen was visually checked at 1264 x 712.
 - Added a pure-Dart audio packet envelope: Safe-mode length/mode header, CRC-16,
   RS-protected MFSK body, and explicit silent guards. It passes synthetic
-  leading-silence/noise/echo/clock-drift tests; microphone stream framing,
-  real audio transfer, and airtime targets are still unverified.
+  leading-silence/noise/echo/clock-drift tests. Incremental sample-stream
+  framing now locates consecutive packets, and a persistent Dart isolate handles
+  packet encoding and decoding away from the UI isolate.
+- Added an audio `TransferLink` over the platform audio interface. Two fake
+  duplex audio adapters completed an exact 102,400-byte, 100-packet,
+  checksum-verified transfer in software; playback and capture failures are
+  surfaced and microphone capture is released. This does not model real
+  playback/microphone timing or channel noise and is not connected to Send or
+  Receive.
+- The streaming decoder also recovered two consecutive frames in a continuous
+  simulated channel at 15, 18, and 24 dB SNR, with echo and clock drift up to
+  +/-2,500 ppm. This is short-packet simulation coverage, not a 100 KiB noisy
+  acoustic-link result.
 - Connected the envelope to a simulation-only `TransferLink`. An exact
   102,400-byte two-way transfer passed at 18 dB SNR with 100 acknowledged data
   packets, one deliberate drop/retry, and final CRC-32 verification. Summed
@@ -104,9 +116,9 @@ history, and theme settings.
 - Connect checksum-verified transfer results to the history store, then
   complete the M5 dashboard and received-file saving using actual transfer
   state only; no fabricated progress or success states.
-- Integrate modulation/demodulation with captured/playback samples and the M3
-  transfer state machine. Keep success disabled until final checksum
-  verification passes.
+- Connect the tested audio `TransferLink` to Send/Receive, present real
+  transfer state in the dashboard, and persist only checksum-verified history.
+  Keep success disabled until final checksum verification passes.
 - Continue with chat transport, notifications/background services, and
   interruption/privacy hardening in M6–M8.
 - Keep transfer success gated on final checksum verification; do not present
@@ -127,6 +139,11 @@ history, and theme settings.
 | `flutter test` (after M4) | Pass; all 41 tests |
 | `flutter test` (after M5 UI work) | Pass; all 51 tests, including microphone denial, capture start/stop, test tone, calibration UI, file-size boundary, audio packet framing, and two-way/one-way acoustic simulation |
 | `flutter test` (after local history UI/store) | Pass; all 57 tests, including JSONL ordering/corruption, checksum gating, text-metadata privacy, loaded/empty/error/retry history states |
+| `flutter test` (after isolated audio transfer link) | Pass; all 68 tests, including all three worker modulation modes, noisy consecutive-frame decoding, exact 100 KiB duplex-link loopback, capture/playback failure handling, and response timeout |
+| `flutter analyze --fatal-infos` | Pass after isolated audio transfer changes; no issues |
+| `dart format --set-exit-if-changed lib test tool` | Pass after isolated audio transfer changes |
+| `flutter build windows --debug` | Pass after isolated audio transfer changes |
+| `flutter build apk --debug` | Pass after isolated audio transfer changes |
 | `flutter test test\\audio_packet_test.dart` | Pass; four envelope tests, including noisy simulated-channel recovery and a multi-codeword transfer chunk |
 | `dart run tool\\audio_transfer_report.dart` | Pass; exact 102,400-byte two-way audio-packet simulation; 1,102.17 s generated airtime, 743.3 bit/s payload goodput |
 | `flutter build windows --debug` (after M4) | Pass |

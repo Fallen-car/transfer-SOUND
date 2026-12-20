@@ -22,6 +22,19 @@ void main() {
     }
   });
 
+  test('MFSK waveform sample counts match generated waveforms', () {
+    const modem = MfsKModem();
+    for (final mode in MfsKMode.values) {
+      for (final byteLength in [0, 1, 16, 32, 33, 128, 129, 1024]) {
+        expect(
+          modem.waveformSampleCount(byteLength, mode),
+          modem.modulate(List<int>.filled(byteLength, 0), mode).length,
+          reason: '${mode.name}, $byteLength bytes',
+        );
+      }
+    }
+  });
+
   test('Preamble locks on a signal arriving at the two-second limit', () {
     final payload = [0x53, 0x4D, 0x01, 0xFF];
     final signal = modem.modulate(payload, MfsKMode.normal);

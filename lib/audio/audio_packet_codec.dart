@@ -16,6 +16,7 @@ class AudioPacketCodec {
   static const int _maximumFrameLength = SoundFrame.maxPayloadLength + 10;
   static const int _guardMilliseconds = 300;
   static const int _bodySearchMarginMilliseconds = 200;
+  static const int _maximumClockDriftPpm = 2500;
   static const List<int> _magic = [0x53, 0x4D];
   static const int _version = 1;
 
@@ -55,37 +56,104 @@ class AudioPacketCodec {
   SoundFrame decode(
     List<double> samples, {
     int sampleRate = MfsKModem.defaultSampleRate,
+  }) =>
+      decodeBody(samples, decodeHeader(samples, sampleRate: sampleRate)).frame;
+
+  AudioPacketHeader decodeHeader(
+    List<double> samples, {
+    int sampleRate = MfsKModem.defaultSampleRate,
+    int searchStartSample = 0,
+    int? searchEndSample,
   }) {
     final headerResult = modem.demodulateDetailed(
       samples,
       MfsKMode.safe,
       expectedByteLength: _headerLength,
       sampleRate: sampleRate,
+      searchStartSample: searchStartSample,
+      searchEndSample: searchEndSample,
     );
     final header = headerResult.bytes;
     final frameLength = _decodeHeader(header);
-    final mode = MfsKMode.values[header[3]];
+    return AudioPacketHeader._(
+      mode: MfsKMode.values[header[3]],
+      frameLength: frameLength,
+      trainingStartSample: headerResult.trainingStartSample,
+      sampleRate: sampleRate,
+    );
+  }
+
+  int minimumHeaderSampleCount({
+    int sampleRate = MfsKModem.defaultSampleRate,
+  }) =>
+      modem.waveformSampleCount(
+        _headerLength,
+        MfsKMode.safe,
+        sampleRate: sampleRate,
+      ) -
+      MfsKMode.safe.samplesPerSymbol(sampleRate);
+
+  int samplesRequiredForBody(AudioPacketHeader header) {
+    final encodedLength = _encodedBodyLength(header.frameLength);
+    final guardSamples = header.sampleRate * _guardMilliseconds ~/ 1000;
+    final headerWaveLength = modem.waveformSampleCount(
+      _headerLength,
+      MfsKMode.safe,
+      sampleRate: header.sampleRate,
+    );
+    final expectedBodyStart =
+        header.trainingStartSample + headerWaveLength + guardSamples;
+    final bodyWaveLength = modem.waveformSampleCount(
+      encodedLength,
+      header.mode,
+      sampleRate: header.sampleRate,
+    );
+    final driftMargin =
+        ((headerWaveLength + guardSamples + bodyWaveLength) *
+                _maximumClockDriftPpm /
+                1000000)
+            .ceil();
+    return expectedBodyStart + bodyWaveLength + driftMargin;
+  }
+
+  AudioPacketDecodeResult decodeBody(
+    List<double> samples,
+    AudioPacketHeader header,
+  ) {
+    final encodedLength = _encodedBodyLength(header.frameLength);
+    final guardSamples = header.sampleRate * _guardMilliseconds ~/ 1000;
+    final searchMargin =
+        header.sampleRate * _bodySearchMarginMilliseconds ~/ 1000;
+    final headerWaveLength = modem.waveformSampleCount(
+      _headerLength,
+      MfsKMode.safe,
+      sampleRate: header.sampleRate,
+    );
+    final expectedBodyStart =
+        header.trainingStartSample + headerWaveLength + guardSamples;
+    final bodySearchStart = math.max(0, expectedBodyStart - searchMargin);
+    final encodedFrame = modem.demodulateDetailed(
+      samples,
+      header.mode,
+      expectedByteLength: encodedLength,
+      sampleRate: header.sampleRate,
+      searchStartSample: bodySearchStart,
+    );
+    final frameBytes = fec.decode(
+      encodedFrame.bytes,
+      originalLength: header.frameLength,
+    );
+    return AudioPacketDecodeResult(
+      frame: SoundFrame.decode(frameBytes),
+      samplesConsumed: encodedFrame.samplesConsumed + guardSamples,
+    );
+  }
+
+  int _encodedBodyLength(int frameLength) {
     final codewordCount =
         (frameLength + ReedSolomonCodec.dataSymbols - 1) ~/
         ReedSolomonCodec.dataSymbols;
-    final encodedLength = codewordCount * ReedSolomonCodec.codewordSymbols;
-    final guardSamples = sampleRate * _guardMilliseconds ~/ 1000;
-    final searchMargin = sampleRate * _bodySearchMarginMilliseconds ~/ 1000;
-    final headerWaveLength = modem
-        .modulate(header, MfsKMode.safe, sampleRate: sampleRate)
-        .length;
-    final expectedBodyStart =
-        headerResult.trainingStartSample + headerWaveLength + guardSamples;
-    final bodySearchStart = math.max(0, expectedBodyStart - searchMargin);
-    final encodedFrame = modem.demodulate(
-      samples,
-      mode,
-      expectedByteLength: encodedLength,
-      sampleRate: sampleRate,
-      searchStartSample: bodySearchStart,
-    );
-    final frameBytes = fec.decode(encodedFrame, originalLength: frameLength);
-    return SoundFrame.decode(frameBytes);
+    return codewordCount * ReedSolomonCodec.codewordSymbols;
   }
 
   List<int> _encodeHeader(int frameLength, MfsKMode mode) {
@@ -130,4 +198,28 @@ class AudioPacketCodec {
     }
     return frameLength;
   }
+}
+
+class AudioPacketHeader {
+  const AudioPacketHeader._({
+    required this.mode,
+    required this.frameLength,
+    required this.trainingStartSample,
+    required this.sampleRate,
+  });
+
+  final MfsKMode mode;
+  final int frameLength;
+  final int trainingStartSample;
+  final int sampleRate;
+}
+
+class AudioPacketDecodeResult {
+  const AudioPacketDecodeResult({
+    required this.frame,
+    required this.samplesConsumed,
+  });
+
+  final SoundFrame frame;
+  final int samplesConsumed;
 }
