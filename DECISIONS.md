@@ -352,3 +352,15 @@ in favor of offline operation, transfer integrity, and small dependencies.
 - **Alternatives:** Increase only the preamble or retry every shortened frame.
   Those would hide the length-check bug without improving actual timing
   recovery.
+
+## D-030: Stress 100 KiB transfers with deliberate request and ACK loss
+
+- **Decision:** Add a seeded P2 harness that sends 100 KiB through generated
+  MFSK audio packets, drops three data-frame attempts and one ACK response per
+  trial, and requires exact-byte reconstruction plus final CRC-32.
+- **Why:** The existing one-trial test was useful but did not provide repeated
+  evidence for request loss, ACK loss, duplicate handling, and retry recovery.
+  The harness remains Flutter-free and reports every trial's outcome.
+- **Alternatives:** Trust the existing single drop/retry test or use only
+  in-memory protocol frames. The former lacks repeated evidence; the latter
+  does not exercise the audio packet codec and channel.

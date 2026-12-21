@@ -48,6 +48,30 @@ before the timing pilots were decoded. The demodulator now allows the declared
 above passed. These are software-only seeded results; they are not real
 speaker/microphone acceptance evidence.
 
+## P2 seeded 100 KiB transfer stress (2026-12-21)
+
+`dart run tool/p2_transfer_report.dart` sends a deterministic random 102,400-byte
+payload through `ReliableTransferSender`, `SimulatedAudioTransferLink`, the
+audio packet codec, and the deterministic acoustic channel. Each trial
+deliberately drops three data-frame attempts and one ACK response, then requires
+the receiver to reconstruct the exact payload and verify its final CRC-32.
+
+The harness uses seed `20261221`, 18 dB SNR, 0.6 volume, 1 ms echo at 0.04
+gain, +120 ppm clock drift, and 137 leading silent samples.
+
+| Trial | Result | Exact bytes | CRC-32 | ACKed | Resent | Dropped | Decode failures | Airtime s |
+| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | completed | yes | yes | 100 | 4 | 4 | 0 | 1118.99 |
+| 1 | completed | yes | yes | 100 | 4 | 4 | 0 | 1118.99 |
+| 2 | completed | yes | yes | 100 | 4 | 4 | 0 | 1169.15 |
+| 3 | completed | yes | yes | 100 | 4 | 4 | 0 | 1118.99 |
+| 4 | completed | yes | yes | 100 | 4 | 4 | 0 | 1157.16 |
+
+Summary: 5/5 completed, 5/5 final CRC-32 verified, 20 resends, 20 deliberate
+drops, zero decoder failures, and 5,683.29 s of generated two-way airtime.
+The airtime is based on generated sample counts, not wall-clock playback or
+physical device latency. This validates the software retry path only.
+
 ## What was measured
 
 The Dart simulator sent a 32-byte payload in a versioned data frame, applied

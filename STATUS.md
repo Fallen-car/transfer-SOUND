@@ -80,6 +80,33 @@ Last updated: 2026-12-21
 - Start P2 by strengthening 100 KB transfer stress, one-way fallback, and
   dropped-packet/ACK recovery evidence.
 
+## P2 reliable-transfer milestone (2026-12-21)
+
+### Done
+
+- Added `tool/p2_transfer_report.dart`, a Flutter-free seeded 100 KiB
+  two-way transfer harness.
+- Deliberately dropped three data-frame attempts and one ACK response in each
+  of five trials.
+- Verified exact payload bytes and final CRC-32 in every trial.
+- Confirmed zero decoder failures and 20 successful retries.
+
+### Test results
+
+- `dart run tool/p2_transfer_report.dart`: pass; 5/5 completed, 5/5
+  CRC-32 verified, 20 resends, 20 deliberate drops, zero decode failures.
+- `flutter test`: pass; all 74 tests, including exact 100 KiB two-way audio
+  transfer, one-way fallback, cancellation, checksum mismatch, and adaptive
+  mode tests.
+- `flutter analyze --fatal-infos`: pass; no issues.
+- `dart format --set-exit-if-changed lib test tool`: pass.
+- P2 is ready to commit and tag.
+
+### Next
+
+- Start P3 with real audio I/O lifecycle and loopback verification.
+- Keep hardware claims explicit: no physical microphone/speaker test exists.
+
 ## Executive summary
 
 The project has a Flutter app scaffold, an adaptive old-school terminal UI, and
