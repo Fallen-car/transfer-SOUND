@@ -21,18 +21,19 @@ All multibyte integers are unsigned and big-endian.
 
 Frame types: `HELLO` (1), `ACK` (2), `NACK` (3), `METADATA` (4), `DATA` (5),
 `END` (6), and `CANCEL` (7). Unsupported frame versions and unknown types are
-rejected. The M2 Reed-Solomon RS(255,223) code is applied by the audio pipeline
+rejected. The current Reed-Solomon RS(96,64) code is applied by the audio pipeline
 around frame bytes; it is not part of this in-memory M3 link.
 
 ## Audio packet envelope (implementation prototype)
 
-The pure-Dart `AudioPacketCodec` wraps one protocol frame in two audible MFSK
-bursts. A persistent isolate incrementally decodes microphone samples, and the
+The pure-Dart `AudioPacketCodec` wraps one protocol frame in a repeated Safe
+header and one body burst. A persistent isolate incrementally decodes microphone samples, and the
 Send/Receive UI connects the codec to `AudioTransferLink`. Packet generation,
 noisy samples, and duplex loopback are automated; real acoustic performance
 remains unverified.
 
-The first burst always uses Safe MFSK and carries an 8-byte control header:
+The header group always uses Safe MFSK and carries three identical 8-byte
+control headers:
 
 | Field | Size | Description |
 | --- | ---: | --- |
@@ -42,12 +43,13 @@ The first burst always uses Safe MFSK and carries an 8-byte control header:
 | Frame length | 2 bytes | Uncoded `SoundFrame` size, 10–4,106 bytes |
 | CRC-16 | 2 bytes | CRC-16/CCITT over the preceding six bytes |
 
-A 300 ms silent guard separates the header and body; another 300 ms guard ends
-the packet. The body is the `SoundFrame` bytes encoded with RS(255,223), then
-modulated in the mode declared by the header. The receiver uses the declared
-frame length to determine the RS codeword count, decodes the body, and finally
-validates the protocol frame's CRC-16. A damaged or unrecognized header/frame
-is rejected, not reported as received.
+A 300 ms silent guard separates the header group and body; another 300 ms guard
+ends the packet. The body is the `SoundFrame` bytes encoded with RS(96,64),
+interleaved across codewords, then modulated in the mode declared by the
+header. The receiver uses the declared frame length to determine the RS
+codeword count, decodes the body, and finally validates the protocol frame's
+CRC-16. A damaged or unrecognized header/frame is rejected, not reported as
+received.
 
 The body preamble search begins 100 ms before its nominal location to tolerate
 sample-clock drift between bursts. The margin is not a substitute for

@@ -87,10 +87,11 @@ in favor of offline operation, transfer integrity, and small dependencies.
 
 ## D-009: Initial M2 modem parameters
 
-- **Decision:** Start with audible 4-FSK at two bits per symbol, using 20 ms,
-  2 ms, and 1 ms symbols for Safe, Normal, and Fast (100, 1,000, and 2,000
-  nominal raw bit/s at 48 kHz). Use RS(255,223), frame CRC-16, and timing pilots
-  every 64 data symbols.
+- **Decision:** Use audible 4-FSK at two bits per symbol for Safe and Normal,
+  and 8-FSK at three bits per symbol for Fast. Use 20 ms, 2 ms, and 1 ms
+  symbols (100, 1,000, and 3,000 nominal raw bit/s at 48 kHz). Use
+  RS(96,64), byte-interleave codewords to spread burst errors, frame CRC-16,
+  and timing pilots every 64 data symbols.
 - **Why:** This is a simple pure-Dart baseline that spans the SRS's raw-rate
   target ranges and can be exercised deterministically before audio hardware is
   available. The SNR report is simulation evidence, not a hardware guarantee.
@@ -169,10 +170,11 @@ in favor of offline operation, transfer integrity, and small dependencies.
 
 ## D-015: Make audio packets explicitly length-delimited
 
-- **Decision:** Prefix each RS-protected protocol frame with an 8-byte
-  CRC-16-protected header sent in Safe MFSK. The header declares the body mode
-  and uncoded frame length; 300 ms silent guards separate the two bursts and
-  end the packet.
+- **Decision:** Prefix each RS-protected protocol frame with three identical
+  8-byte CRC-16-protected headers sent in Safe MFSK. Decode each copy, accept
+  a valid matching majority, and use the earliest aligned training start. The
+  header declares the body mode and uncoded frame length; 300 ms silent guards
+  separate the header group and body and end the packet.
 - **Why:** The modem demodulator needs an expected byte length, while the
   protocol frame length is not readable until after Reed-Solomon decoding.
   Declaring its uncoded size first lets the receiver calculate the codeword
@@ -283,3 +285,96 @@ in favor of offline operation, transfer integrity, and small dependencies.
   simulator's configured SNR as if measured by the receiver. Neither measures
   the receiver's tone discrimination, and the simulator value is not available
   to the production app. Real acoustic accuracy remains to be validated.
+
+## D-024: Repair the existing headless core
+
+- **Decision:** Keep and repair `lib/dsp`, `lib/protocol`, the packet codec,
+  worker, and deterministic simulation modules. Do not rewrite them for P1.
+- **Why:** A fresh `flutter test`, `flutter analyze`, SNR report, and exact
+  100 KiB audio-transfer report all passed. The architecture has a clean
+  Flutter-free core and a persistent isolate worker. The main need is stronger
+  randomized stress coverage and honest acceptance evidence, not a rewrite.
+- **Alternatives:** Replace the core with a new native or Dart implementation.
+  This would discard verified behavior and add build/platform risk before the
+  existing failures are characterized.
+
+## D-025: Keep the audio adapter and link, but treat hardware as unverified
+
+- **Decision:** Keep `PlatformAudioAdapter` and `AudioTransferLink` as the
+  platform integration surface. Repair lifecycle/error handling where tests
+  expose failures, but do not claim real hardware support from software tests.
+- **Why:** The adapter and link pass PCM, capture, playback-failure, timeout,
+  and software-duplex tests. Windows debug build/run and Android debug/release
+  builds pass. No physical microphone/speaker or Linux host was available.
+- **Alternatives:** Rewrite audio I/O around a new native backend. This is not
+  justified until hardware measurements identify a concrete backend failure.
+
+## D-026: Keep UI modules and refactor only around verified behavior
+
+- **Decision:** Keep the existing Home, Send, Receive, History, and Settings
+  screens. Refactor large screens only when a P1/P2 behavior requires it.
+- **Why:** Their widgets and integration paths pass the current test suite.
+  The main gaps are missing requirements and incomplete telemetry, not a
+  fundamentally unusable UI.
+- **Alternatives:** Rewrite the UI before the core is stress-tested. This would
+  add churn without improving transfer reliability.
+
+## D-027: Chat and notifications are missing modules
+
+- **Decision:** Do not preserve the chat placeholder as a partial
+  implementation. Implement chat transport after P1/P2 are stable. Implement
+  notifications/background services only after their platform support is
+  verified.
+- **Why:** Chat has no transport, queue, session, or status logic. Notification
+  code and platform declarations are absent. P1/P2 reliability is the highest
+  priority and should not be blocked by later milestone work.
+- **Alternatives:** Add UI-only chat or notification stubs. These would create
+  misleading readiness claims and violate the SRS's functional requirements.
+
+## D-028: P1 acceptance uses a randomized headless harness
+
+- **Decision:** Add a Flutter-free, deterministic seeded channel harness for
+  P1. Report packet success and intact-transfer success for Safe, Normal, and
+  Fast across SNR, echo, volume, clock drift, and packet-loss cases.
+- **Why:** The existing reports are deterministic and useful but limited:
+  most report cells have only five trials, and the 100 KiB transfer is one
+  trial. P1 needs repeatable randomized evidence before the transfer
+  implementation is changed.
+- **Alternatives:** Trust the existing single-run reports or add UI-level
+  tests. Neither provides the required independent headless stress evidence.
+
+## D-029: Allow negative clock-drift length margin
+
+- **Decision:** Let MFSK demodulation accept a frame whose received sample
+  count is up to 2,500 ppm shorter than the nominal length.
+- **Why:** The P1 seeded harness found valid frames rejected before decoding
+  when negative clock drift shortened the waveform. Timing pilots already
+  locate long-frame symbol boundaries, so the nominal-length check should
+  allow the declared drift margin rather than reject the frame.
+- **Alternatives:** Increase only the preamble or retry every shortened frame.
+  Those would hide the length-check bug without improving actual timing
+  recovery.
+
+## D-030: Stress 100 KiB transfers with deliberate request and ACK loss
+
+- **Decision:** Add a seeded P2 harness that sends 100 KiB through generated
+  MFSK audio packets, drops three data-frame attempts and one ACK response per
+  trial, and requires exact-byte reconstruction plus final CRC-32.
+- **Why:** The existing one-trial test was useful but did not provide repeated
+  evidence for request loss, ACK loss, duplicate handling, and retry recovery.
+  The harness remains Flutter-free and reports every trial's outcome.
+- **Alternatives:** Trust the existing single drop/retry test or use only
+  in-memory protocol frames. The former lacks repeated evidence; the latter
+  does not exercise the audio packet codec and channel.
+
+## D-031: Keep the audio adapter and require a same-device loopback gate
+
+- **Decision:** Keep `PlatformAudioAdapter` behind `AudioAdapter` and require
+  a same-device speaker-to-microphone loopback checklist before claiming real
+  audio support.
+- **Why:** The adapter, PCM conversion, calibration lifecycle, and software
+  duplex link are tested. Real device latency, AGC, clipping, privacy prompts,
+  and audio-server behavior remain unverified.
+- **Alternatives:** Promote software loopback or a fake adapter to real hardware
+  evidence. That would overstate platform readiness and could hide device
+  failures.

@@ -1,6 +1,133 @@
 # Sound Modem Status
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
+
+## Takeover audit milestone (2026-12-21)
+
+### Done
+
+- Read the complete SRS and audited the repository, Git history, status files,
+  reports, tests, and source.
+- Created the `takeover` branch and retained the existing Git history.
+- Ran a fresh `flutter pub get`, `flutter analyze --fatal-infos`,
+  `flutter test`, formatting check, Windows debug build/run, Android debug and
+  release builds, and Linux build attempt.
+- Ran the SNR report and exact 100 KiB audio-transfer report.
+- Wrote `AUDIT.md` with command evidence and an SRS requirement-by-requirement
+  status table.
+- Chose to repair the existing pure-Dart core rather than rewrite it.
+
+### Audit results
+
+- `flutter analyze --fatal-infos`: pass, no issues.
+- `flutter test`: pass, all 73 tests.
+- Windows debug build/run: pass.
+- Android debug APK: pass.
+- Android universal release APK: pass at 56.1 MB, over the SRS 50 MB target.
+- Linux build: cannot run on this Windows host.
+- Normal 15 dB simulation: 100/100 intact packets.
+- Exact 100 KiB software audio transfer: verified, one deliberate retry.
+- No real microphone/speaker, Android device, or Linux host was available.
+
+### In progress
+
+- P1: build a randomized headless modem/protocol stress harness and use it to
+  find concrete failures before changing the core.
+
+### Next
+
+- Add seeded randomized channel scenarios and report packet/transfer success
+  versus SNR for Safe, Normal, and Fast.
+- Fix only failures demonstrated by the harness.
+- Tag the audit milestone and begin P1.
+
+### Blockers
+
+- Real acoustic hardware and Linux build/run remain unavailable.
+- The Android license status is unknown, although debug/release APK builds
+  succeeded.
+
+## P1 core milestone (2026-12-21)
+
+### Done
+
+- Added `tool/p1_stress_report.dart`, a Flutter-free seeded randomized packet
+  harness with 48 kHz mono PCM16 WAV round-trip, SNR, volume, echo, clock
+  drift, and leading silence.
+- Ran 20 trials per Safe/Normal/Fast scenario at 0, 5, 10, 15, and 20 dB.
+- Found and fixed negative clock-drift truncation in `MfsKModem`.
+- Added a focused negative-drift test.
+- Re-ran the P1 harness: Normal/15 dB passed 20/20 intact packets; all three
+  modes met 95% or better in every SNR scenario in the seeded run.
+
+### Test results
+
+- `dart run tool/p1_stress_report.dart`: pass; randomized report persisted in
+  `docs/SIMULATED_CHANNEL_REPORT.md`.
+- `flutter test test\dsp_test.dart --plain-name "Timing pilots tolerate
+  substantial negative clock drift"`: pass.
+- `dart format --set-exit-if-changed lib test tool`: pass; 42 files, 0 changed.
+- `flutter analyze --fatal-infos`: pass; no issues.
+- `flutter test`: pass; all 74 tests.
+- `flutter build windows --debug`: pass.
+- `flutter build apk --debug`: pass.
+- P1 is ready to commit and tag.
+
+### Next
+
+- Run full `flutter analyze`, `flutter test`, formatting, and build gates.
+- Commit and tag P1.
+- Start P2 by strengthening 100 KB transfer stress, one-way fallback, and
+  dropped-packet/ACK recovery evidence.
+
+## P2 reliable-transfer milestone (2026-12-21)
+
+### Done
+
+- Added `tool/p2_transfer_report.dart`, a Flutter-free seeded 100 KiB
+  two-way transfer harness.
+- Deliberately dropped three data-frame attempts and one ACK response in each
+  of five trials.
+- Verified exact payload bytes and final CRC-32 in every trial.
+- Confirmed zero decoder failures and 20 successful retries.
+
+### Test results
+
+- `dart run tool/p2_transfer_report.dart`: pass; 5/5 completed, 5/5
+  CRC-32 verified, 20 resends, 20 deliberate drops, zero decode failures.
+- `flutter test`: pass; all 74 tests, including exact 100 KiB two-way audio
+  transfer, one-way fallback, cancellation, checksum mismatch, and adaptive
+  mode tests.
+- `flutter analyze --fatal-infos`: pass; no issues.
+- `dart format --set-exit-if-changed lib test tool`: pass.
+- P2 is ready to commit and tag.
+
+### Next
+
+- Start P3 with real audio I/O lifecycle and loopback verification.
+- Keep hardware claims explicit: no physical microphone/speaker test exists.
+
+## P3 audio-I/O milestone (2026-12-21)
+
+### Done
+
+- Verified the existing `AudioAdapter` abstraction, `PlatformAudioAdapter`,
+  PCM conversion, calibration lifecycle, capture/playback failure handling,
+  test tone, device selection, and isolated `AudioTransferLink`.
+- Added an explicit same-device speaker-to-microphone loopback checklist to
+  `docs/MANUAL_TESTS.md`.
+- Confirmed the automated calibration test uses a fake adapter and does not
+  prove real hardware behavior.
+
+### Blockers
+
+- No physical microphone/speaker, Android device, or Linux host was available.
+- Real device loopback, latency, clipping, AGC, privacy prompts, and
+  audio-server behavior remain unverified.
+
+### Next
+
+- P4: finish the live dashboard/result UX and explicit missing metrics.
 
 ## Executive summary
 
@@ -215,13 +342,16 @@ history, and theme settings.
 ## M2 results and limits
 
 - Implemented CRC-16/CCITT, CRC-32/IEEE, versioned framing, zlib compression
-  when it reduces size, and Reed-Solomon RS(255,223) coding.
-- Implemented audible 4-FSK with preamble/sync search, periodic timing pilots,
-  a guard interval, and a deterministic channel simulator for noise, echo,
-  volume changes, clock drift, leading silence, and packet drops.
-- The simulated 32-byte packet goodput was 11.6 bit/s (Safe), 115.8 bit/s
-  (Normal), and 231.7 bit/s (Fast). Nominal raw rates were 100, 1,000, and
-  2,000 bit/s respectively. These are software results, not hardware results.
+  when it reduces size, and interleaved Reed-Solomon RS(96,64) coding.
+- Implemented audible 4-FSK for Safe/Normal and 8-FSK for Fast, with
+  preamble/sync search, periodic timing pilots, three repeated Safe-mode
+  header copies, a guard interval, and a deterministic channel simulator for
+  noise, echo, volume changes, clock drift, leading silence, and packet drops.
+- The historical simulated 32-byte packet report measured 11.6 bit/s (Safe),
+  115.8 bit/s (Normal), and 231.7 bit/s (Fast) with nominal raw rates of 100,
+  1,000, and 2,000 bit/s. That report used the earlier 4-FSK/FEC design;
+  current Fast uses 8-FSK at 3,000 nominal raw bit/s and has not yet been
+  rerun through the report harness.
 - The 100-trial Normal/15 dB run passed the SRS's packet-success threshold.
   Other mode/SNR report cells used only five deterministic trials.
 - The two-way 100 KiB transfer also passed through a simulation-only audio link

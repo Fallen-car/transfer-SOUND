@@ -29,7 +29,7 @@ enum TransferContentKind {
 enum TransferMode {
   safe(100),
   normal(1000),
-  fast(2000);
+  fast(3000);
 
   const TransferMode(this.nominalBitRate);
 

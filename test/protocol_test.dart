@@ -141,18 +141,22 @@ void main() {
       );
     });
 
-    test('corrects the full 16-symbol error budget in each block', () {
+    test('corrects the full error budget in each block', () {
       final data = List<int>.generate(500, (index) => (index * 37 + 19) & 0xFF);
       final encoded = codec.encode(data);
-      expect(encoded, hasLength(3 * ReedSolomonCodec.codewordSymbols));
+      final blockCount =
+          (data.length + ReedSolomonCodec.dataSymbols - 1) ~/
+          ReedSolomonCodec.dataSymbols;
+      expect(encoded, hasLength(blockCount * ReedSolomonCodec.codewordSymbols));
       var expectedCorrectedBits = 0;
-      for (var block = 0; block < 3; block++) {
+      for (var block = 0; block < blockCount; block++) {
         for (
           var error = 0;
           error < ReedSolomonCodec.maxCorrectableSymbols;
           error++
         ) {
-          final position = (error * 13 + block * 17) % 255;
+          final position =
+              (error * 13 + block * 17) % ReedSolomonCodec.codewordSymbols;
           final index = block * ReedSolomonCodec.codewordSymbols + position;
           final errorMask = error + 1;
           encoded[index] ^= errorMask;
@@ -167,7 +171,7 @@ void main() {
       expect(result.bytes, data);
       expect(
         result.correctedSymbols,
-        3 * ReedSolomonCodec.maxCorrectableSymbols,
+        blockCount * ReedSolomonCodec.maxCorrectableSymbols,
       );
       expect(result.correctedBits, expectedCorrectedBits);
     });

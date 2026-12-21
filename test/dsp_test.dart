@@ -13,7 +13,7 @@ void main() {
   test('Each mode uses the intended audible-band raw symbol rate', () {
     expect(MfsKMode.safe.rawBitRate(48000), 100);
     expect(MfsKMode.normal.rawBitRate(48000), 1000);
-    expect(MfsKMode.fast.rawBitRate(48000), 2000);
+    expect(MfsKMode.fast.rawBitRate(48000), 3000);
     for (final mode in MfsKMode.values) {
       expect(
         mode.toneFrequenciesHz.every((tone) => tone >= 1000 && tone <= 8000),
@@ -70,6 +70,37 @@ void main() {
       snrDb: 24,
       volume: 0.6,
       clockDriftPpm: 2500,
+      leadingSilenceSamples: 137,
+      randomSeed: 98,
+    );
+    final received = modem.demodulate(
+      channel,
+      MfsKMode.normal,
+      expectedByteLength: encoded.length,
+    );
+
+    final decoded = SoundFrame.decode(
+      fec.decode(received, originalLength: frameBytes.length),
+    );
+    expect(decoded.sequence, frame.sequence);
+    expect(decoded.payload, payload);
+  });
+
+  test('Timing pilots tolerate substantial negative clock drift', () {
+    final payload = List<int>.generate(32, (index) => (index * 23 + 5) & 0xFF);
+    final frame = SoundFrame(
+      type: FrameType.data,
+      sequence: 8,
+      payload: payload,
+    );
+    final frameBytes = frame.encode();
+    final encoded = fec.encode(frameBytes);
+    final waveform = modem.modulate(encoded, MfsKMode.normal);
+    final channel = AcousticChannel.apply(
+      waveform,
+      snrDb: 24,
+      volume: 0.6,
+      clockDriftPpm: -2500,
       leadingSilenceSamples: 137,
       randomSeed: 98,
     );

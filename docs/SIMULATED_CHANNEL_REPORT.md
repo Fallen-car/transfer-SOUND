@@ -1,9 +1,79 @@
 # Simulated Acoustic Channel Report
 
+- Historical M2 report. It records the earlier 4-FSK, RS(255,223) design.
+  Current implementation uses 4-FSK for Safe/Normal, 8-FSK for Fast,
+  interleaved RS(96,64), and three repeated Safe-mode header copies.
 - Date: 2026-12-20
 - Implementation stage: M2 core modem
 Result type: deterministic software simulation; **not** a real speaker/microphone
 measurement.
+
+## P1 seeded randomized headless stress (2026-12-21)
+
+`dart run tool/p1_stress_report.dart` is a Flutter-free, seeded harness. It
+creates a 48-byte protocol payload, applies CRC-16, Reed-Solomon RS(255,223),
+MFSK modulation, and a real 48 kHz mono 16-bit PCM WAV-buffer round-trip. It
+then applies randomized channel parameters, demodulates, corrects FEC, validates
+the frame CRC and payload, and reports raw coded BER and intact packet success.
+
+The harness uses seed `20261221`, 20 trials per scenario, and these randomized
+parameters:
+
+- SNR: 0, 5, 10, 15, and 20 dB.
+- Volume: 0.35 to 0.80.
+- Echo delay: 0 to 50 ms.
+- Echo gain: 0 to 0.08.
+- Clock drift: -2,500 to +2,500 ppm.
+- Leading silence: 0 to 500 samples.
+
+| Mode | SNR dB | Trials | Raw coded BER | Intact packets |
+| --- | ---: | ---: | ---: | ---: |
+| Safe | 0 | 20 | 0.000931 | 20/20 (100.0%) |
+| Safe | 5 | 20 | 0.001005 | 20/20 (100.0%) |
+| Safe | 10 | 20 | 0.001201 | 20/20 (100.0%) |
+| Safe | 15 | 20 | 0.002255 | 20/20 (100.0%) |
+| Safe | 20 | 20 | 0.051471 | 19/20 (95.0%) |
+| Normal | 0 | 20 | 0.002083 | 20/20 (100.0%) |
+| Normal | 5 | 20 | 0.003775 | 20/20 (100.0%) |
+| Normal | 10 | 20 | 0.002426 | 20/20 (100.0%) |
+| Normal | 15 | 20 | 0.004828 | 20/20 (100.0%) |
+| Normal | 20 | 20 | 0.004559 | 20/20 (100.0%) |
+| Fast | 0 | 20 | 0.051225 | 19/20 (95.0%) |
+| Fast | 5 | 20 | 0.002010 | 20/20 (100.0%) |
+| Fast | 10 | 20 | 0.002990 | 20/20 (100.0%) |
+| Fast | 15 | 20 | 0.001887 | 20/20 (100.0%) |
+| Fast | 20 | 20 | 0.003284 | 20/20 (100.0%) |
+
+The first stress run found that negative clock drift could reject a valid frame
+before the timing pilots were decoded. The demodulator now allows the declared
+2,500 ppm drift margin at the nominal frame-length check. A focused
+`Timing pilots tolerate substantial negative clock drift` test and the rerun
+above passed. These are software-only seeded results; they are not real
+speaker/microphone acceptance evidence.
+
+## P2 seeded 100 KiB transfer stress (2026-12-21)
+
+`dart run tool/p2_transfer_report.dart` sends a deterministic random 102,400-byte
+payload through `ReliableTransferSender`, `SimulatedAudioTransferLink`, the
+audio packet codec, and the deterministic acoustic channel. Each trial
+deliberately drops three data-frame attempts and one ACK response, then requires
+the receiver to reconstruct the exact payload and verify its final CRC-32.
+
+The harness uses seed `20261221`, 18 dB SNR, 0.6 volume, 1 ms echo at 0.04
+gain, +120 ppm clock drift, and 137 leading silent samples.
+
+| Trial | Result | Exact bytes | CRC-32 | ACKed | Resent | Dropped | Decode failures | Airtime s |
+| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | completed | yes | yes | 100 | 4 | 4 | 0 | 1118.99 |
+| 1 | completed | yes | yes | 100 | 4 | 4 | 0 | 1118.99 |
+| 2 | completed | yes | yes | 100 | 4 | 4 | 0 | 1169.15 |
+| 3 | completed | yes | yes | 100 | 4 | 4 | 0 | 1118.99 |
+| 4 | completed | yes | yes | 100 | 4 | 4 | 0 | 1157.16 |
+
+Summary: 5/5 completed, 5/5 final CRC-32 verified, 20 resends, 20 deliberate
+drops, zero decoder failures, and 5,683.29 s of generated two-way airtime.
+The airtime is based on generated sample counts, not wall-clock playback or
+physical device latency. This validates the software retry path only.
 
 ## What was measured
 

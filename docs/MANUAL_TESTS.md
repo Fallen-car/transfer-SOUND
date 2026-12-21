@@ -5,6 +5,30 @@ environment. Automated tests exercise the live Send/Receive integration using
 software audio loopback, but do not validate device latency, acoustics, or
 real-world throughput.
 
+## Same-device audio loopback (required before hardware claims)
+
+Use the same device's speaker and microphone. This verifies the real platform
+audio adapter, PCM capture/playback path, device selection, and calibration
+pipeline without requiring a second device.
+
+1. Open **Settings** and select the intended speaker and microphone.
+2. Set the output volume to a safe level, play the test tone, and confirm the
+   speaker produces a 1 kHz tone.
+3. Start **Calibrate** while the speaker is near the microphone. Record the
+   displayed tone dBFS and RMS dBFS.
+4. Mute or move the speaker away and repeat. The tone level should fall
+   substantially while the RMS floor remains plausible.
+5. Open **Receive**, start listening, and place the speaker near the microphone.
+   Play the test tone again. Confirm the waveform, input meter, spectrogram, and
+   live level respond, then stop listening and confirm capture stops.
+6. Repeat at 44.1 kHz and 48 kHz if the device exposes both rates. Record device
+   names, OS version, selected audio server, latency, clipping, and any
+   permission/device-switch errors.
+
+Do not claim the real audio path works until this checklist is completed on a
+physical device. The automated calibration test only verifies the lifecycle
+with a fake adapter.
+
 ## Windows 10/11
 
 1. Build and launch with `flutter run -d windows`.

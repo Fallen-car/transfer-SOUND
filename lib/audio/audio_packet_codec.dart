@@ -13,6 +13,7 @@ class AudioPacketCodec {
   });
 
   static const int _headerLength = 8;
+  static const int _headerCopies = 3;
   static const int _maximumFrameLength = SoundFrame.maxPayloadLength + 10;
   static const int _guardMilliseconds = 300;
   static const int _bodySearchMarginMilliseconds = 200;
@@ -35,19 +36,25 @@ class AudioPacketCodec {
       MfsKMode.safe,
       sampleRate: sampleRate,
     );
-    final bodyWave = modem.modulate(
-      fec.encode(frameBytes),
-      mode,
-      sampleRate: sampleRate,
-    );
+    final repeatedHeader = Float32List(headerWave.length * _headerCopies);
+    for (var copy = 0; copy < _headerCopies; copy++) {
+      repeatedHeader.setRange(
+        copy * headerWave.length,
+        (copy + 1) * headerWave.length,
+        headerWave,
+      );
+    }
+    final encoded = fec.encode(frameBytes);
+    final interleaved = _interleave(encoded, _codewordCount(frameBytes.length));
+    final bodyWave = modem.modulate(interleaved, mode, sampleRate: sampleRate);
     final guardSamples = sampleRate * _guardMilliseconds ~/ 1000;
     final result = Float32List(
-      headerWave.length + guardSamples + bodyWave.length + guardSamples,
+      repeatedHeader.length + guardSamples + bodyWave.length + guardSamples,
     );
-    result.setRange(0, headerWave.length, headerWave);
+    result.setRange(0, repeatedHeader.length, repeatedHeader);
     result.setRange(
-      headerWave.length + guardSamples,
-      headerWave.length + guardSamples + bodyWave.length,
+      repeatedHeader.length + guardSamples,
+      repeatedHeader.length + guardSamples + bodyWave.length,
       bodyWave,
     );
     return result;
@@ -65,20 +72,48 @@ class AudioPacketCodec {
     int searchStartSample = 0,
     int? searchEndSample,
   }) {
-    final headerResult = modem.demodulateDetailed(
-      samples,
+    final headerWaveLength = modem.waveformSampleCount(
+      _headerLength,
       MfsKMode.safe,
-      expectedByteLength: _headerLength,
       sampleRate: sampleRate,
-      searchStartSample: searchStartSample,
-      searchEndSample: searchEndSample,
     );
-    final header = headerResult.bytes;
-    final frameLength = _decodeHeader(header);
+    final candidates = <_HeaderCandidate>[];
+    for (var copy = 0; copy < _headerCopies; copy++) {
+      final copyStart = searchStartSample + copy * headerWaveLength;
+      final copyEnd = copy == 0 && searchEndSample != null
+          ? searchEndSample
+          : copyStart + headerWaveLength;
+      try {
+        final headerResult = modem.demodulateDetailed(
+          samples,
+          MfsKMode.safe,
+          expectedByteLength: _headerLength,
+          sampleRate: sampleRate,
+          searchStartSample: copyStart,
+          searchEndSample: copyEnd,
+        );
+        final header = headerResult.bytes;
+        final frameLength = _decodeHeader(header);
+        candidates.add(
+          _HeaderCandidate(
+            header: header,
+            frameLength: frameLength,
+            trainingStartSample:
+                headerResult.trainingStartSample - copy * headerWaveLength,
+          ),
+        );
+      } on FormatException {
+        continue;
+      }
+    }
+    if (candidates.isEmpty) {
+      throw const FormatException('Invalid audio packet header');
+    }
+    final candidate = _chooseHeaderCandidate(candidates);
     return AudioPacketHeader._(
-      mode: MfsKMode.values[header[3]],
-      frameLength: frameLength,
-      trainingStartSample: headerResult.trainingStartSample,
+      mode: MfsKMode.values[candidate.header[3]],
+      frameLength: candidate.frameLength,
+      trainingStartSample: candidate.trainingStartSample,
       sampleRate: sampleRate,
     );
   }
@@ -91,7 +126,13 @@ class AudioPacketCodec {
         MfsKMode.safe,
         sampleRate: sampleRate,
       ) -
-      MfsKMode.safe.samplesPerSymbol(sampleRate);
+      MfsKMode.safe.samplesPerSymbol(sampleRate) +
+      (_headerCopies - 1) *
+          modem.waveformSampleCount(
+            _headerLength,
+            MfsKMode.safe,
+            sampleRate: sampleRate,
+          );
 
   int samplesRequiredForBody(AudioPacketHeader header) {
     final encodedLength = _encodedBodyLength(header.frameLength);
@@ -101,8 +142,9 @@ class AudioPacketCodec {
       MfsKMode.safe,
       sampleRate: header.sampleRate,
     );
+    final repeatedHeaderLength = headerWaveLength * _headerCopies;
     final expectedBodyStart =
-        header.trainingStartSample + headerWaveLength + guardSamples;
+        header.trainingStartSample + repeatedHeaderLength + guardSamples;
     final bodyWaveLength = modem.waveformSampleCount(
       encodedLength,
       header.mode,
@@ -129,8 +171,9 @@ class AudioPacketCodec {
       MfsKMode.safe,
       sampleRate: header.sampleRate,
     );
+    final repeatedHeaderLength = headerWaveLength * _headerCopies;
     final expectedBodyStart =
-        header.trainingStartSample + headerWaveLength + guardSamples;
+        header.trainingStartSample + repeatedHeaderLength + guardSamples;
     final bodySearchStart = math.max(0, expectedBodyStart - searchMargin);
     final encodedFrame = modem.demodulateDetailed(
       samples,
@@ -139,8 +182,12 @@ class AudioPacketCodec {
       sampleRate: header.sampleRate,
       searchStartSample: bodySearchStart,
     );
-    final fecResult = fec.decodeDetailed(
+    final deinterleaved = _deinterleave(
       encodedFrame.bytes,
+      _codewordCount(header.frameLength),
+    );
+    final fecResult = fec.decodeDetailed(
+      deinterleaved,
       originalLength: header.frameLength,
     );
     return AudioPacketDecodeResult(
@@ -155,10 +202,63 @@ class AudioPacketCodec {
   }
 
   int _encodedBodyLength(int frameLength) {
-    final codewordCount =
-        (frameLength + ReedSolomonCodec.dataSymbols - 1) ~/
-        ReedSolomonCodec.dataSymbols;
+    final codewordCount = _codewordCount(frameLength);
     return codewordCount * ReedSolomonCodec.codewordSymbols;
+  }
+
+  int _codewordCount(int frameLength) =>
+      (frameLength + ReedSolomonCodec.dataSymbols - 1) ~/
+      ReedSolomonCodec.dataSymbols;
+
+  List<int> _interleave(List<int> encoded, int codewordCount) {
+    if (codewordCount <= 1) return encoded;
+    final interleaved = List<int>.filled(encoded.length, 0);
+    for (var index = 0; index < encoded.length; index++) {
+      final codeword = index ~/ ReedSolomonCodec.codewordSymbols;
+      final position = index % ReedSolomonCodec.codewordSymbols;
+      interleaved[position * codewordCount + codeword] = encoded[index];
+    }
+    return interleaved;
+  }
+
+  List<int> _deinterleave(List<int> interleaved, int codewordCount) {
+    if (codewordCount <= 1) return interleaved;
+    final encoded = List<int>.filled(interleaved.length, 0);
+    for (var index = 0; index < interleaved.length; index++) {
+      final codeword = index % codewordCount;
+      final position = index ~/ codewordCount;
+      encoded[codeword * ReedSolomonCodec.codewordSymbols + position] =
+          interleaved[index];
+    }
+    return encoded;
+  }
+
+  _HeaderCandidate _chooseHeaderCandidate(List<_HeaderCandidate> candidates) {
+    _HeaderCandidate? majority;
+    for (final candidate in candidates) {
+      var matches = 0;
+      for (final other in candidates) {
+        if (_sameHeader(candidate.header, other.header)) matches++;
+      }
+      if (matches >= 2 &&
+          (majority == null ||
+              candidate.trainingStartSample < majority.trainingStartSample)) {
+        majority = candidate;
+      }
+    }
+    if (majority != null) return majority;
+    return candidates.reduce(
+      (left, right) =>
+          left.trainingStartSample < right.trainingStartSample ? left : right,
+    );
+  }
+
+  bool _sameHeader(List<int> left, List<int> right) {
+    if (left.length != right.length) return false;
+    for (var index = 0; index < left.length; index++) {
+      if (left[index] != right[index]) return false;
+    }
+    return true;
   }
 
   List<int> _encodeHeader(int frameLength, MfsKMode mode) {
@@ -203,6 +303,18 @@ class AudioPacketCodec {
     }
     return frameLength;
   }
+}
+
+class _HeaderCandidate {
+  const _HeaderCandidate({
+    required this.header,
+    required this.frameLength,
+    required this.trainingStartSample,
+  });
+
+  final List<int> header;
+  final int frameLength;
+  final int trainingStartSample;
 }
 
 class AudioPacketHeader {

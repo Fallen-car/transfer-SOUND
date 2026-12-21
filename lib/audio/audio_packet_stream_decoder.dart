@@ -134,7 +134,9 @@ class AudioPacketStreamDecoder {
         return null;
       }
       _reject(error);
-      _discard(start + _searchStrideSamples);
+      _pendingHeaderStart = null;
+      _nextSearchSample = start + 1;
+      _trimSearchBuffer();
       return null;
     }
   }
