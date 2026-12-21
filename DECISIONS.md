@@ -283,3 +283,60 @@ in favor of offline operation, transfer integrity, and small dependencies.
   simulator's configured SNR as if measured by the receiver. Neither measures
   the receiver's tone discrimination, and the simulator value is not available
   to the production app. Real acoustic accuracy remains to be validated.
+
+## D-024: Repair the existing headless core
+
+- **Decision:** Keep and repair `lib/dsp`, `lib/protocol`, the packet codec,
+  worker, and deterministic simulation modules. Do not rewrite them for P1.
+- **Why:** A fresh `flutter test`, `flutter analyze`, SNR report, and exact
+  100 KiB audio-transfer report all passed. The architecture has a clean
+  Flutter-free core and a persistent isolate worker. The main need is stronger
+  randomized stress coverage and honest acceptance evidence, not a rewrite.
+- **Alternatives:** Replace the core with a new native or Dart implementation.
+  This would discard verified behavior and add build/platform risk before the
+  existing failures are characterized.
+
+## D-025: Keep the audio adapter and link, but treat hardware as unverified
+
+- **Decision:** Keep `PlatformAudioAdapter` and `AudioTransferLink` as the
+  platform integration surface. Repair lifecycle/error handling where tests
+  expose failures, but do not claim real hardware support from software tests.
+- **Why:** The adapter and link pass PCM, capture, playback-failure, timeout,
+  and software-duplex tests. Windows debug build/run and Android debug/release
+  builds pass. No physical microphone/speaker or Linux host was available.
+- **Alternatives:** Rewrite audio I/O around a new native backend. This is not
+  justified until hardware measurements identify a concrete backend failure.
+
+## D-026: Keep UI modules and refactor only around verified behavior
+
+- **Decision:** Keep the existing Home, Send, Receive, History, and Settings
+  screens. Refactor large screens only when a P1/P2 behavior requires it.
+- **Why:** Their widgets and integration paths pass the current test suite.
+  The main gaps are missing requirements and incomplete telemetry, not a
+  fundamentally unusable UI.
+- **Alternatives:** Rewrite the UI before the core is stress-tested. This would
+  add churn without improving transfer reliability.
+
+## D-027: Chat and notifications are missing modules
+
+- **Decision:** Do not preserve the chat placeholder as a partial
+  implementation. Implement chat transport after P1/P2 are stable. Implement
+  notifications/background services only after their platform support is
+  verified.
+- **Why:** Chat has no transport, queue, session, or status logic. Notification
+  code and platform declarations are absent. P1/P2 reliability is the highest
+  priority and should not be blocked by later milestone work.
+- **Alternatives:** Add UI-only chat or notification stubs. These would create
+  misleading readiness claims and violate the SRS's functional requirements.
+
+## D-028: P1 acceptance uses a randomized headless harness
+
+- **Decision:** Add a Flutter-free, deterministic seeded channel harness for
+  P1. Report packet success and intact-transfer success for Safe, Normal, and
+  Fast across SNR, echo, volume, clock drift, and packet-loss cases.
+- **Why:** The existing reports are deterministic and useful but limited:
+  most report cells have only five trials, and the 100 KiB transfer is one
+  trial. P1 needs repeatable randomized evidence before the transfer
+  implementation is changed.
+- **Alternatives:** Trust the existing single-run reports or add UI-level
+  tests. Neither provides the required independent headless stress evidence.

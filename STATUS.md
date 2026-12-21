@@ -1,6 +1,51 @@
 # Sound Modem Status
 
-Last updated: 2026-12-20
+Last updated: 2026-12-21
+
+## Takeover audit milestone (2026-12-21)
+
+### Done
+
+- Read the complete SRS and audited the repository, Git history, status files,
+  reports, tests, and source.
+- Created the `takeover` branch and retained the existing Git history.
+- Ran a fresh `flutter pub get`, `flutter analyze --fatal-infos`,
+  `flutter test`, formatting check, Windows debug build/run, Android debug and
+  release builds, and Linux build attempt.
+- Ran the SNR report and exact 100 KiB audio-transfer report.
+- Wrote `AUDIT.md` with command evidence and an SRS requirement-by-requirement
+  status table.
+- Chose to repair the existing pure-Dart core rather than rewrite it.
+
+### Audit results
+
+- `flutter analyze --fatal-infos`: pass, no issues.
+- `flutter test`: pass, all 73 tests.
+- Windows debug build/run: pass.
+- Android debug APK: pass.
+- Android universal release APK: pass at 56.1 MB, over the SRS 50 MB target.
+- Linux build: cannot run on this Windows host.
+- Normal 15 dB simulation: 100/100 intact packets.
+- Exact 100 KiB software audio transfer: verified, one deliberate retry.
+- No real microphone/speaker, Android device, or Linux host was available.
+
+### In progress
+
+- P1: build a randomized headless modem/protocol stress harness and use it to
+  find concrete failures before changing the core.
+
+### Next
+
+- Add seeded randomized channel scenarios and report packet/transfer success
+  versus SNR for Safe, Normal, and Fast.
+- Fix only failures demonstrated by the harness.
+- Tag the audit milestone and begin P1.
+
+### Blockers
+
+- Real acoustic hardware and Linux build/run remain unavailable.
+- The Android license status is unknown, although debug/release APK builds
+  succeeded.
 
 ## Executive summary
 
