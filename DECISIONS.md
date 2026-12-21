@@ -364,3 +364,15 @@ in favor of offline operation, transfer integrity, and small dependencies.
 - **Alternatives:** Trust the existing single drop/retry test or use only
   in-memory protocol frames. The former lacks repeated evidence; the latter
   does not exercise the audio packet codec and channel.
+
+## D-031: Keep the audio adapter and require a same-device loopback gate
+
+- **Decision:** Keep `PlatformAudioAdapter` behind `AudioAdapter` and require
+  a same-device speaker-to-microphone loopback checklist before claiming real
+  audio support.
+- **Why:** The adapter, PCM conversion, calibration lifecycle, and software
+  duplex link are tested. Real device latency, AGC, clipping, privacy prompts,
+  and audio-server behavior remain unverified.
+- **Alternatives:** Promote software loopback or a fake adapter to real hardware
+  evidence. That would overstate platform readiness and could hide device
+  failures.

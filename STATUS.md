@@ -107,6 +107,28 @@ Last updated: 2026-12-21
 - Start P3 with real audio I/O lifecycle and loopback verification.
 - Keep hardware claims explicit: no physical microphone/speaker test exists.
 
+## P3 audio-I/O milestone (2026-12-21)
+
+### Done
+
+- Verified the existing `AudioAdapter` abstraction, `PlatformAudioAdapter`,
+  PCM conversion, calibration lifecycle, capture/playback failure handling,
+  test tone, device selection, and isolated `AudioTransferLink`.
+- Added an explicit same-device speaker-to-microphone loopback checklist to
+  `docs/MANUAL_TESTS.md`.
+- Confirmed the automated calibration test uses a fake adapter and does not
+  prove real hardware behavior.
+
+### Blockers
+
+- No physical microphone/speaker, Android device, or Linux host was available.
+- Real device loopback, latency, clipping, AGC, privacy prompts, and
+  audio-server behavior remain unverified.
+
+### Next
+
+- P4: finish the live dashboard/result UX and explicit missing metrics.
+
 ## Executive summary
 
 The project has a Flutter app scaffold, an adaptive old-school terminal UI, and
