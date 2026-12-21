@@ -87,10 +87,11 @@ in favor of offline operation, transfer integrity, and small dependencies.
 
 ## D-009: Initial M2 modem parameters
 
-- **Decision:** Start with audible 4-FSK at two bits per symbol, using 20 ms,
-  2 ms, and 1 ms symbols for Safe, Normal, and Fast (100, 1,000, and 2,000
-  nominal raw bit/s at 48 kHz). Use RS(255,223), frame CRC-16, and timing pilots
-  every 64 data symbols.
+- **Decision:** Use audible 4-FSK at two bits per symbol for Safe and Normal,
+  and 8-FSK at three bits per symbol for Fast. Use 20 ms, 2 ms, and 1 ms
+  symbols (100, 1,000, and 3,000 nominal raw bit/s at 48 kHz). Use
+  RS(96,64), byte-interleave codewords to spread burst errors, frame CRC-16,
+  and timing pilots every 64 data symbols.
 - **Why:** This is a simple pure-Dart baseline that spans the SRS's raw-rate
   target ranges and can be exercised deterministically before audio hardware is
   available. The SNR report is simulation evidence, not a hardware guarantee.
@@ -169,10 +170,11 @@ in favor of offline operation, transfer integrity, and small dependencies.
 
 ## D-015: Make audio packets explicitly length-delimited
 
-- **Decision:** Prefix each RS-protected protocol frame with an 8-byte
-  CRC-16-protected header sent in Safe MFSK. The header declares the body mode
-  and uncoded frame length; 300 ms silent guards separate the two bursts and
-  end the packet.
+- **Decision:** Prefix each RS-protected protocol frame with three identical
+  8-byte CRC-16-protected headers sent in Safe MFSK. Decode each copy, accept
+  a valid matching majority, and use the earliest aligned training start. The
+  header declares the body mode and uncoded frame length; 300 ms silent guards
+  separate the header group and body and end the packet.
 - **Why:** The modem demodulator needs an expected byte length, while the
   protocol frame length is not readable until after Reed-Solomon decoding.
   Declaring its uncoded size first lets the receiver calculate the codeword

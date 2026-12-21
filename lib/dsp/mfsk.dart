@@ -5,22 +5,28 @@ enum MfsKMode {
   safe(
     symbolDurationMicros: 20000,
     toneFrequenciesHz: [1500, 1750, 2000, 2250],
+    bitsPerSymbol: 2,
   ),
   normal(
     symbolDurationMicros: 2000,
     toneFrequenciesHz: [1500, 2000, 2500, 3000],
+    bitsPerSymbol: 2,
   ),
-  fast(symbolDurationMicros: 1000, toneFrequenciesHz: [1500, 2500, 3500, 4500]);
+  fast(
+    symbolDurationMicros: 1000,
+    toneFrequenciesHz: [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000],
+    bitsPerSymbol: 3,
+  );
 
   const MfsKMode({
     required this.symbolDurationMicros,
     required this.toneFrequenciesHz,
+    required this.bitsPerSymbol,
   });
 
   final int symbolDurationMicros;
   final List<int> toneFrequenciesHz;
-
-  static const int bitsPerSymbol = 2;
+  final int bitsPerSymbol;
 
   int samplesPerSymbol(int sampleRate) =>
       (sampleRate * symbolDurationMicros / 1000000).round();
@@ -74,7 +80,7 @@ class MfsKModem {
       }
     }
 
-    final dataSymbols = _encodeSymbols(bytes);
+    final dataSymbols = _encodeSymbols(bytes, mode.bitsPerSymbol);
     final symbols = <int>[..._training];
     for (
       var offset = 0;
@@ -110,7 +116,8 @@ class MfsKModem {
     if (byteLength < 0) {
       throw RangeError.value(byteLength, 'byteLength');
     }
-    final dataSymbolCount = (byteLength * 8 + 1) ~/ MfsKMode.bitsPerSymbol;
+    final dataSymbolCount =
+        (byteLength * 8 + mode.bitsPerSymbol - 1) ~/ mode.bitsPerSymbol;
     final pilotCount = dataSymbolCount == 0
         ? 0
         : (dataSymbolCount - 1) ~/ _timingPilotInterval;
@@ -185,7 +192,8 @@ class MfsKModem {
       throw RangeError.value(searchEndSample, 'searchEndSample');
     }
     final samplesPerSymbol = mode.samplesPerSymbol(sampleRate);
-    final dataSymbolCount = (expectedByteLength * 8 + 1) ~/ 2;
+    final dataSymbolCount =
+        (expectedByteLength * 8 + mode.bitsPerSymbol - 1) ~/ mode.bitsPerSymbol;
     final pilotCount = dataSymbolCount == 0
         ? 0
         : (dataSymbolCount - 1) ~/ _timingPilotInterval;
@@ -236,12 +244,12 @@ class MfsKModem {
           );
         }
         symbolSnrEstimates.add(
-          _estimateSnrDb(powers, symbol, samplesPerSymbol),
+          _estimateSnrDb(powers, symbol, mode, samplesPerSymbol),
         );
-        for (var bit = 0; bit < MfsKMode.bitsPerSymbol; bit++) {
-          final bitIndex = symbolIndex * MfsKMode.bitsPerSymbol + bit;
+        for (var bit = 0; bit < mode.bitsPerSymbol; bit++) {
+          final bitIndex = symbolIndex * mode.bitsPerSymbol + bit;
           if (bitIndex >= expectedByteLength * 8) break;
-          final bitValue = (symbol >> (1 - bit)) & 1;
+          final bitValue = (symbol >> (mode.bitsPerSymbol - 1 - bit)) & 1;
           decoded[bitIndex ~/ 8] |= bitValue << (7 - bitIndex % 8);
         }
       }
@@ -424,21 +432,28 @@ class MfsKModem {
   static double _estimateSnrDb(
     List<double> powers,
     int selectedTone,
+    MfsKMode mode,
     int samplesPerSymbol,
   ) {
-    var noisePower = 0.0;
+    final offTonePowers = <double>[];
     for (var tone = 0; tone < powers.length; tone++) {
-      if (tone != selectedTone) noisePower += powers[tone];
+      if (tone != selectedTone) offTonePowers.add(powers[tone]);
     }
-    noisePower /= math.max(1, powers.length - 1);
+    // At 1 ms, adjacent tone bins overlap; use the quietest off-tone bin.
+    final noisePower = powers.length >= 8
+        ? offTonePowers.reduce(math.min)
+        : offTonePowers.reduce((sum, power) => sum + power) /
+              math.max(1, offTonePowers.length);
     final signalPower = math.max(0, powers[selectedTone] - noisePower);
     if (signalPower == 0) return -30;
     if (noisePower == 0) return 60;
+    final rawSnrDb = 10 * math.log(signalPower / noisePower) / math.ln10;
+    if (mode == MfsKMode.fast) {
+      // Calibrate the 1 ms 8-tone bin ratio against the synthetic SNR target.
+      return (rawSnrDb - 24.5).clamp(-30.0, 60.0).toDouble();
+    }
     final processingGainDb = 10 * math.log(samplesPerSymbol / 2) / math.ln10;
-    return (10 * math.log(signalPower / noisePower) / math.ln10 -
-            processingGainDb)
-        .clamp(-30.0, 60.0)
-        .toDouble();
+    return (rawSnrDb - processingGainDb).clamp(-30.0, 60.0).toDouble();
   }
 
   static List<double> _tonePowers(
@@ -505,13 +520,13 @@ class MfsKModem {
     return score;
   }
 
-  static List<int> _encodeSymbols(List<int> bytes) {
-    final symbolCount = (bytes.length * 8 + 1) ~/ MfsKMode.bitsPerSymbol;
+  static List<int> _encodeSymbols(List<int> bytes, int bitsPerSymbol) {
+    final symbolCount = (bytes.length * 8 + bitsPerSymbol - 1) ~/ bitsPerSymbol;
     final symbols = List<int>.filled(symbolCount, 0);
     for (var bitIndex = 0; bitIndex < bytes.length * 8; bitIndex++) {
       final bit = (bytes[bitIndex ~/ 8] >> (7 - bitIndex % 8)) & 1;
-      final symbolIndex = bitIndex ~/ MfsKMode.bitsPerSymbol;
-      final shift = MfsKMode.bitsPerSymbol - 1 - bitIndex % 2;
+      final symbolIndex = bitIndex ~/ bitsPerSymbol;
+      final shift = bitsPerSymbol - 1 - bitIndex % bitsPerSymbol;
       symbols[symbolIndex] |= bit << shift;
     }
     return symbols;

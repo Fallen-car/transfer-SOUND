@@ -13,7 +13,7 @@ void main() {
   test('Each mode uses the intended audible-band raw symbol rate', () {
     expect(MfsKMode.safe.rawBitRate(48000), 100);
     expect(MfsKMode.normal.rawBitRate(48000), 1000);
-    expect(MfsKMode.fast.rawBitRate(48000), 2000);
+    expect(MfsKMode.fast.rawBitRate(48000), 3000);
     for (final mode in MfsKMode.values) {
       expect(
         mode.toneFrequenciesHz.every((tone) => tone >= 1000 && tone <= 8000),

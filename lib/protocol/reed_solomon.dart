@@ -1,7 +1,7 @@
 class ReedSolomonCodec {
   const ReedSolomonCodec();
 
-  static const int dataSymbols = 223;
+  static const int dataSymbols = 64;
   static const int paritySymbols = 32;
   static const int codewordSymbols = dataSymbols + paritySymbols;
   static const int maxCorrectableSymbols = paritySymbols ~/ 2;

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -57,6 +58,22 @@ void main() {
     },
   );
 
+  test('Audio packet recovers when one repeated header copy is lost', () {
+    final frame = SoundFrame(
+      type: FrameType.data,
+      sequence: 9,
+      payload: List<int>.generate(48, (index) => (index * 31 + 7) & 0xFF),
+    );
+    final samples = codec.encode(frame, MfsKMode.normal);
+    final headerLength = codec.modem.waveformSampleCount(8, MfsKMode.safe);
+    samples.setRange(0, headerLength, Float32List(headerLength));
+
+    final decoded = codec.decode(samples);
+
+    expect(decoded.sequence, frame.sequence);
+    expect(decoded.payload, frame.payload);
+  });
+
   test('Audio packet decodes a multi-codeword transfer chunk', () {
     final frame = SoundFrame(
       type: FrameType.data,
@@ -64,6 +81,32 @@ void main() {
       payload: List<int>.generate(1032, (index) => (index * 47 + 3) & 0xFF),
     );
     final decoded = codec.decode(codec.encode(frame, MfsKMode.normal));
+
+    expect(decoded.sequence, frame.sequence);
+    expect(decoded.payload, frame.payload);
+  });
+
+  test('Audio packet spreads a burst through interleaved FEC', () {
+    final frame = SoundFrame(
+      type: FrameType.data,
+      sequence: 0,
+      payload: List<int>.generate(1032, (index) => (index * 47 + 3) & 0xFF),
+    );
+    final samples = codec.encode(frame, MfsKMode.normal);
+    final header = codec.decodeHeader(samples);
+    final headerLength = codec.modem.waveformSampleCount(8, MfsKMode.safe);
+    final bodyStart =
+        header.trainingStartSample +
+        3 * headerLength +
+        MfsKModem.defaultSampleRate * 300 ~/ 1000;
+    final burstStart = bodyStart + MfsKModem.defaultSampleRate * 100 ~/ 1000;
+    final burstLength = MfsKModem.defaultSampleRate * 100 ~/ 1000;
+    final random = Random(2026);
+    for (var index = burstStart; index < burstStart + burstLength; index++) {
+      samples[index] = random.nextDouble() * 2 - 1;
+    }
+
+    final decoded = codec.decode(samples);
 
     expect(decoded.sequence, frame.sequence);
     expect(decoded.payload, frame.payload);

@@ -342,13 +342,16 @@ history, and theme settings.
 ## M2 results and limits
 
 - Implemented CRC-16/CCITT, CRC-32/IEEE, versioned framing, zlib compression
-  when it reduces size, and Reed-Solomon RS(255,223) coding.
-- Implemented audible 4-FSK with preamble/sync search, periodic timing pilots,
-  a guard interval, and a deterministic channel simulator for noise, echo,
-  volume changes, clock drift, leading silence, and packet drops.
-- The simulated 32-byte packet goodput was 11.6 bit/s (Safe), 115.8 bit/s
-  (Normal), and 231.7 bit/s (Fast). Nominal raw rates were 100, 1,000, and
-  2,000 bit/s respectively. These are software results, not hardware results.
+  when it reduces size, and interleaved Reed-Solomon RS(96,64) coding.
+- Implemented audible 4-FSK for Safe/Normal and 8-FSK for Fast, with
+  preamble/sync search, periodic timing pilots, three repeated Safe-mode
+  header copies, a guard interval, and a deterministic channel simulator for
+  noise, echo, volume changes, clock drift, leading silence, and packet drops.
+- The historical simulated 32-byte packet report measured 11.6 bit/s (Safe),
+  115.8 bit/s (Normal), and 231.7 bit/s (Fast) with nominal raw rates of 100,
+  1,000, and 2,000 bit/s. That report used the earlier 4-FSK/FEC design;
+  current Fast uses 8-FSK at 3,000 nominal raw bit/s and has not yet been
+  rerun through the report harness.
 - The 100-trial Normal/15 dB run passed the SRS's packet-success threshold.
   Other mode/SNR report cells used only five deterministic trials.
 - The two-way 100 KiB transfer also passed through a simulation-only audio link

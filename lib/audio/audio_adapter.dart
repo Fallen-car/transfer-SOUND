@@ -70,6 +70,7 @@ class PlatformAudioAdapter implements AudioAdapter {
   static const int _captureBufferSize = 4096;
   static const int _outputBufferSize = 1024;
   static const int _maxOutputBufferBytes = 16 * 1024 * 1024;
+  static const int _outputBufferHeadroomBytes = 4096;
   static const Duration _playbackPollInterval = Duration(milliseconds: 10);
 
   final AudioRecorder _recorder;
@@ -81,7 +82,7 @@ class PlatformAudioAdapter implements AudioAdapter {
   SoundHandle? _activeHandle;
   bool _ownsOutputEngine = false;
   bool _captureActive = false;
-  bool _playbackStarting = false;
+  Future<void> _playbackQueue = Future<void>.value();
   String? _selectedInputDeviceId;
 
   @override
@@ -228,10 +229,19 @@ class PlatformAudioAdapter implements AudioAdapter {
       throw RangeError.value(sampleRate, 'sampleRate', 'Use 44100 or 48000');
     }
     if (samples.isEmpty) return;
-    if (_playbackStarting || _activeSource != null) {
-      throw StateError('Audio playback is already active');
-    }
-    _playbackStarting = true;
+    final playback = _playbackQueue.then<void>(
+      (_) => _playSamplesOnce(samples, sampleRate),
+      onError: (Object error, StackTrace stackTrace) =>
+          _playSamplesOnce(samples, sampleRate),
+    );
+    _playbackQueue = playback.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+    await playback;
+  }
+
+  Future<void> _playSamplesOnce(Float32List samples, int sampleRate) async {
     AudioSource? source;
     try {
       await _ensureOutputEngine();
@@ -246,7 +256,7 @@ class PlatformAudioAdapter implements AudioAdapter {
       }
 
       source = _soloud.setBufferStream(
-        maxBufferSizeBytes: pcm.lengthInBytes,
+        maxBufferSizeBytes: _maxOutputBufferBytes + _outputBufferHeadroomBytes,
         bufferingType: BufferingType.released,
         bufferingTimeNeeds: 0.1,
         sampleRate: sampleRate,
@@ -268,7 +278,6 @@ class PlatformAudioAdapter implements AudioAdapter {
         await Future<void>.delayed(_playbackPollInterval);
       }
     } finally {
-      _playbackStarting = false;
       if (source != null && _activeSource == source) {
         await _releaseOutput(source);
       }

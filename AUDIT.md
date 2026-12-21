@@ -73,7 +73,7 @@ The following were independently exercised in the fresh audit:
 - CRC-16/CCITT and CRC-32/IEEE standard vectors.
 - Versioned frame encoding/decoding and CRC validation.
 - zlib compression selection and output-size validation.
-- Reed-Solomon RS(255,223) correction and error-budget rejection.
+- Interleaved Reed-Solomon RS(96,64) correction and error-budget rejection.
 - MFSK loopback at 44.1 kHz and 48 kHz.
 - Safe/Normal/Fast audible-band parameters.
 - Preamble search at the two-second limit.
@@ -158,7 +158,7 @@ Status meanings:
 | FR-12: configurable timeout, default 2 minutes | **Broken** | Protocol supports a timeout, but the UI uses recommended 6/8/30-second timeouts, not the SRS default 2 minutes. No configurable timeout setting exists. |
 | FR-13: preamble, sync, handshake, packets, end packet | **Done** | MFSK training/sync and protocol frame tests passed; `Two-way 100 KiB transfer...` passed. |
 | FR-14: sequence, length, CRC-16/CRC-32 | **Done** | Frame and transfer tests passed. |
-| FR-15: Reed-Solomon or similar FEC | **Done** | RS(255,223) correction test passed. |
+| FR-15: Reed-Solomon or similar FEC | **Done** | Interleaved RS(96,64) correction test passed. |
 | FR-16: two-way ACK/NACK default and one-way fallback | **Done** | `One-way audio fallback completes only as unconfirmed at the sender` and two-way exact-transfer tests passed. |
 | FR-17: adaptive Safe/Normal/Fast mode | **Done** | `Adaptive mode backs off after errors and steps up after clean packets` passed. |
 | FR-18: protocol version field and clear incompatibility message | **Partial** | Unsupported versions are rejected by protocol tests, but no dedicated UI incompatibility state/message was found. |

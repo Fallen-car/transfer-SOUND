@@ -1,5 +1,8 @@
 # Simulated Acoustic Channel Report
 
+- Historical M2 report. It records the earlier 4-FSK, RS(255,223) design.
+  Current implementation uses 4-FSK for Safe/Normal, 8-FSK for Fast,
+  interleaved RS(96,64), and three repeated Safe-mode header copies.
 - Date: 2026-12-20
 - Implementation stage: M2 core modem
 Result type: deterministic software simulation; **not** a real speaker/microphone
