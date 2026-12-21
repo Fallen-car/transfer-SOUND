@@ -340,3 +340,15 @@ in favor of offline operation, transfer integrity, and small dependencies.
   implementation is changed.
 - **Alternatives:** Trust the existing single-run reports or add UI-level
   tests. Neither provides the required independent headless stress evidence.
+
+## D-029: Allow negative clock-drift length margin
+
+- **Decision:** Let MFSK demodulation accept a frame whose received sample
+  count is up to 2,500 ppm shorter than the nominal length.
+- **Why:** The P1 seeded harness found valid frames rejected before decoding
+  when negative clock drift shortened the waveform. Timing pilots already
+  locate long-frame symbol boundaries, so the nominal-length check should
+  allow the declared drift margin rather than reject the frame.
+- **Alternatives:** Increase only the preamble or retry every shortened frame.
+  Those would hide the length-check bug without improving actual timing
+  recovery.

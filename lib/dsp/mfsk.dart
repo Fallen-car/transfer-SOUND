@@ -34,6 +34,7 @@ class MfsKModem {
 
   static const int defaultSampleRate = 48000;
   static const int maxSyncSearchSeconds = 2;
+  static const int maxClockDriftPpm = 2500;
   static const int _timingPilotInterval = 64;
   static const List<int> _preamble = [
     0,
@@ -191,7 +192,10 @@ class MfsKModem {
     final requiredSymbols =
         _training.length + dataSymbolCount + pilotCount * _timingPilot.length;
     final requiredSamples = requiredSymbols * samplesPerSymbol;
-    if (samples.length < requiredSamples) {
+    final driftTolerance = (requiredSamples * maxClockDriftPpm / 1000000)
+        .ceil();
+    final minimumRequiredSamples = requiredSamples - driftTolerance;
+    if (samples.length < minimumRequiredSamples) {
       throw const FormatException('Audio frame is truncated');
     }
     final syncStart = _findSync(
@@ -201,7 +205,7 @@ class MfsKModem {
       searchStartSample: searchStartSample,
       searchEndSample: searchEndSample,
     );
-    if (samples.length < syncStart + requiredSamples) {
+    if (samples.length < syncStart + minimumRequiredSamples) {
       throw const FormatException('Audio frame after sync is truncated');
     }
     var dataStart = syncStart + _training.length * samplesPerSymbol;

@@ -47,6 +47,39 @@ Last updated: 2026-12-21
 - The Android license status is unknown, although debug/release APK builds
   succeeded.
 
+## P1 core milestone (2026-12-21)
+
+### Done
+
+- Added `tool/p1_stress_report.dart`, a Flutter-free seeded randomized packet
+  harness with 48 kHz mono PCM16 WAV round-trip, SNR, volume, echo, clock
+  drift, and leading silence.
+- Ran 20 trials per Safe/Normal/Fast scenario at 0, 5, 10, 15, and 20 dB.
+- Found and fixed negative clock-drift truncation in `MfsKModem`.
+- Added a focused negative-drift test.
+- Re-ran the P1 harness: Normal/15 dB passed 20/20 intact packets; all three
+  modes met 95% or better in every SNR scenario in the seeded run.
+
+### Test results
+
+- `dart run tool/p1_stress_report.dart`: pass; randomized report persisted in
+  `docs/SIMULATED_CHANNEL_REPORT.md`.
+- `flutter test test\dsp_test.dart --plain-name "Timing pilots tolerate
+  substantial negative clock drift"`: pass.
+- `dart format --set-exit-if-changed lib test tool`: pass; 42 files, 0 changed.
+- `flutter analyze --fatal-infos`: pass; no issues.
+- `flutter test`: pass; all 74 tests.
+- `flutter build windows --debug`: pass.
+- `flutter build apk --debug`: pass.
+- P1 is ready to commit and tag.
+
+### Next
+
+- Run full `flutter analyze`, `flutter test`, formatting, and build gates.
+- Commit and tag P1.
+- Start P2 by strengthening 100 KB transfer stress, one-way fallback, and
+  dropped-packet/ACK recovery evidence.
+
 ## Executive summary
 
 The project has a Flutter app scaffold, an adaptive old-school terminal UI, and

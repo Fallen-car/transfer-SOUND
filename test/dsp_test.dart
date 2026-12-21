@@ -86,6 +86,37 @@ void main() {
     expect(decoded.payload, payload);
   });
 
+  test('Timing pilots tolerate substantial negative clock drift', () {
+    final payload = List<int>.generate(32, (index) => (index * 23 + 5) & 0xFF);
+    final frame = SoundFrame(
+      type: FrameType.data,
+      sequence: 8,
+      payload: payload,
+    );
+    final frameBytes = frame.encode();
+    final encoded = fec.encode(frameBytes);
+    final waveform = modem.modulate(encoded, MfsKMode.normal);
+    final channel = AcousticChannel.apply(
+      waveform,
+      snrDb: 24,
+      volume: 0.6,
+      clockDriftPpm: -2500,
+      leadingSilenceSamples: 137,
+      randomSeed: 98,
+    );
+    final received = modem.demodulate(
+      channel,
+      MfsKMode.normal,
+      expectedByteLength: encoded.length,
+    );
+
+    final decoded = SoundFrame.decode(
+      fec.decode(received, originalLength: frameBytes.length),
+    );
+    expect(decoded.sequence, frame.sequence);
+    expect(decoded.payload, payload);
+  });
+
   test('MFSK loopback recovers bytes at 44.1 kHz and 48 kHz', () {
     final payload = List<int>.generate(41, (index) => (index * 71) & 0xFF);
     for (final sampleRate in [44100, 48000]) {
